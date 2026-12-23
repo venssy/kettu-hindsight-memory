@@ -1,0 +1,6 @@
+[submodule "references/kettu-hybrid-memory"]
+	path = references/kettu-hybrid-memory
+	url = https://github.com/Rladmsrl/kettu-hybrid-memory.git
+[submodule "references/kettu-plugin-openviking-memory"]
+	path = references/kettu-plugin-openviking-memory
+	url = https://github.com/mlosun/kettu-plugin-openviking-memory.git
