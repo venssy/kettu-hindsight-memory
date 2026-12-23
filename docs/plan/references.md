@@ -6,7 +6,7 @@
 
 | 路径 | 上游 | 固定 commit | 版本 | 许可证 | 用途 |
 | --- | --- | --- | --- | --- | --- |
-| `references/kettu-hybrid-memory` | https://github.com/Rladmsrl/kettu-hybrid-memory | `8cd2f908c59b5784a88354a532798323a307d0ba` | 0.2.5 | MIT | 主参考：memoryBackend 7 hook、secret 设置、错误码、node:test、打包/运维文档 |
+| `references/kettu-hybrid-memory` | https://github.com/Rladmsrl/kettu-hybrid-memory | `8cd2f908c59b5784a88354a532798323a307d0ba` | 0.2.5 | MIT | 主参考：memoryBackend 7 hook、secret 设置、错误码、node:test、回收站视图、打包/运维文档 |
 | `references/kettu-plugin-openviking-memory` | https://github.com/mlosun/kettu-plugin-openviking-memory | `a3efc61f2df13eb96296efaf4940d475ad311ef8` | 0.2.0（开发版） | MIT | 次参考：插件沙盒限制、纯函数+测试、超时预算、page/pane 视图、`@` 提及 |
 
 ### 可复用（思路与结构，不直接拷贝代码）
@@ -15,7 +15,7 @@
 - 设置项 `url`（必填、无 default）与 `secret` 的处理；错误文案不泄漏 key。
 - `node --test` 的纯函数测试分层；mock `network.fetch`。
 - 超时预算表、Kettu `params` 200 字 / 响应 256 KB 的处理方式。
-- 视图：侧边栏 page、overview card、search source、message action 的声明方式。
+- 回收站视图与恢复/永久清除的交互体例（数据层换成本项目的标签 + 失效方案）。
 
 ### 不复用
 
@@ -29,29 +29,53 @@
 | --- | --- |
 | 仓库 | https://github.com/hindsightai/hindsight（原 vectorize-io/hindsight） |
 | 许可证 | 仓库 MIT；OSS OpenAPI 元数据 Apache-2.0（有出入，按更严格者处理） |
-| API 规范 | https://hindsight.ai/oss/openapi.json，version 1.4.1，访问于 2026-12-23 |
+| 规范 | https://hindsight.ai/oss/openapi.json，version 1.4.1，访问于 2026-12-23 |
+| 部署版本 | 容器 `hindsight` **1.3.0**（镜像构建 2026-11-24；`GET /version` 实测） |
 | 文档 | https://hindsight.ai/oss/developer/retain · /retrieval · /reflect · https://hindsight.ai/oss/api-reference |
 | 客户端 | Python / TypeScript / Go / Rust（仅用于核对字段，不引入依赖） |
 
-### 本项目依赖的关键接口
+### 已确认接口（1.3.0 实例）
 
 - `POST /v1/default/banks/{bank_id}/memories`（retain；`async` 默认 false；响应无 id）
-- `GET /v1/default/banks/{bank_id}/memories/list`、`GET/PATCH .../memories/{memory_id}`
+- `GET .../memories/list`、`GET/PATCH .../memories/{memory_id}`（PATCH 支持 `state=invalidated|valid`）
 - `POST .../memories/recall`、`POST .../reflect`
-- `GET .../documents`、`GET .../documents/{document_id}`（含 `original_text`）、`PATCH`（tags/scopes）、`DELETE`
-- `GET /health`、`GET /version`、`GET .../stats`
-- `PUT /v1/default/banks/{bank_id}`（创建/更新 bank）
+- `GET .../documents`（`tags`、`tags_match`、`time_field`、分页）、`GET/PATCH/DELETE .../documents/{document_id}`
+- `GET /health`、`GET /version`、`GET .../stats`、`PUT /v1/default/banks/{bank_id}`
 
-字段与语义细节见 [development-plan.md](development-plan.md) §2.2 与 §4。
+### 1.3.0 与 1.4.1 规范的差异（影响实现）
+
+- 1.3.0 **无** `POST .../memories/invalidate` 批量失效；逐条 PATCH `state`。
+- 1.3.0 文档列表**无** `next_cursor`；只用 `offset`。
+- 1.3.0 文档列表行含 `document_metadata`、`tags`、`text_length`，但**无正文**。
+- 1.3.0 支持 `tags` / `tags_match`（`all_strict` 排除未打标项）。
+- 1.3.0 features：`observations=true`、`store_document_text=true`、`knowledge_banks=true`、`bank_config_api=true`、`audit_log=false`、`llm_trace=true`。
+- 1.3.0 `PATCH /documents/{id}` 只改 tags / observation scopes，不能改正文或 metadata。
 
 ### 已知限制
 
 - 无单条 memory 删除接口；单条删除需 `state=invalidated`。
 - retain 依赖 LLM 抽取；`update_mode=replace` 会重新处理文档。
-- 文档列表不返回正文；列表按 `time_field` 过滤，排序行为需 P0 实测。
-- 上游迭代快（0.9 → 1.4.x），需在 `getStatus` 做 feature/version 检测。
+- 文档列表不返回正文；排序需显式 `time_field=updated_at`。
+- 上游迭代快；需在 `getStatus` 做 version/feature 检测。
 
-## 3. 更新流程
+## 3. 测试环境（现有实例）
+
+通过 SSH 主机执行 Docker 操作；**不新建实例**。
+
+| 容器 | 版本/镜像 | 网络与端口 | 用途 |
+| --- | --- | --- | --- |
+| `hindsight` | 1.3.0（MIT） | `hindsight:8888` API，9999 UI（经 caddy） | Hindsight 被测服务 |
+| `hindsight_db` | pgvector/pgvector:pg16 | 与 `hindsight` 同网络 | 数据库；不直接改 |
+| `kettu` | 0.1.97（需升级到 ≥0.1.98） | Web 8798（经 caddy） | Kettu 宿主与插件测试 |
+| `caddy` | — | 反代 | 入口域名由 Codeg 配置提供，不写入仓库 |
+
+Hindsight 配置要点（不含密钥）：LLM `auto/deepseek-v4.1-flash`、Embedding `auto/bge-m3`、Reranker `group/bge-reranker-v2-m3`；`ENABLE_OBSERVATIONS=true`、`ENABLE_AUTO_CONSOLIDATION=false`、`CONSOLIDATION_RECONCILE_INTERVAL_SECONDS=3600`（整理按小时级/主动触发，不随每回合）。数据库连接串含凭据，不记录。
+
+Kettu 共享目录：宿主机 `/config/ai/kettu/root` ↔ 容器 `/root`，可从该路径安装文件夹插件。
+
+数据卫生：现有 `codeg-source`、`ops` 等 bank 有生产数据；测试只用 `kettu-test-*`，写操作前后对比，清理需授权。
+
+## 4. 更新流程
 
 ```sh
 git submodule update --remote references/kettu-hybrid-memory
