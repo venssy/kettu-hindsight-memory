@@ -1,8 +1,8 @@
 # kettu-hindsight Memory · 开发计划
 
 - 任务：KHM-PLAN-001
-- 版本：0.4（2026-12-24）
-- 状态：P0 已完成（见 [spike-report.md](spike-report.md)）；P1 待开
+- 版本：0.5（2026-12-24）
+- 状态：P0 已完成（见 [spike-report.md](spike-report.md)）；P1 只读代码与单测完成，Kettu 文件夹加载待验证
 - 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器已升级到 0.1.101
 - 事实与假设分开标注；带 `OP-*` 的问题关闭前不进入实现（G0）。
 
@@ -234,7 +234,7 @@
 | 阶段 | 内容 | 产物 | 验收 | 估算 |
 | --- | --- | --- | --- | --- |
 | **P0 验证** | **已完成**：现有容器跑 PG-1…PG-7；Kettu 0.1.97 → 0.1.101；Hindsight 1.4.1 | `docs/plan/spike-report.md` | AC-P0-01…04 | 2 |
-| **P1 只读** | Kettu Web 安装最小插件验证文件夹加载；插件骨架、manifest、settings、纯函数映射、status/list/get、侧边栏列表/搜索/详情 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
+| **P1 只读** | 代码与 11 项单测完成；插件已放入 Kettu 共享目录，待 Web「从文件夹」加载验证；status/list/get、侧边栏列表/搜索/详情已实现 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
 | **P2 写入 + 回收站** | create/update/delete（入回收站）、恢复/永久清除的后端与视图动作、错误映射、幂等 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | 完整侧边栏（含回收站页）、overview.card、search.source、message.action、getSessionContext | 同上 | AC-P3-01…03 | 3 |
 | **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
@@ -302,7 +302,8 @@
 | AC-P0-02 | 架构结论（A/B）与理由落盘 | 同上 |
 | AC-P0-03 | 全程使用现有容器，未触碰现有 bank | `docs/plan/evidence/p0/banks-{before,after}.json`：existing changed 为空 |
 | AC-P0-04 | Kettu 就地升级到 ≥0.1.98，回滚路径可用 | 已升级 0.1.101；回滚目录保留 |
-| AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | 实机截图/日志 |
+| AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | **待验证**：代码/单测通过，尚未在 Web 安装 |
+| AC-P1-01b | 真实 Hindsight 的 get/detail/status 映射 | 已用测试 bank 跑通（detail 标题/字段/正文，status 1.4.1） |
 | AC-P1-02 | 三层 list/get 隔离，无跨 bank 泄漏 | 集成测试 + 手工 |
 | AC-P1-03 | query 语义检索、去重、`mode` 正确；失败回退关键字 | 测试 + 真实服务 |
 | AC-P2-01 | create 返回合法 id；get 正文逐字一致 | 集成测试 |

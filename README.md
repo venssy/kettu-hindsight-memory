@@ -2,7 +2,14 @@
 
 把 [Hindsight](https://github.com/hindsightai/hindsight) 作为 [Kettu](https://www.kettu.sh/) 的可插拔记忆后端：全局 / 项目 / 机器人记忆写入自建 Hindsight 的独立 bank，在 Kettu 内浏览、搜索、新建、编辑、删除，提供可恢复的回收站，并在会话开始时按作用域注入上下文。
 
-**状态：P0 已完成，P1 待开。** 开发计划（v0.4）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，实测结果见 [docs/plan/spike-report.md](docs/plan/spike-report.md)，参考项目与测试环境见 [docs/plan/references.md](docs/plan/references.md)。
+**状态：P1 只读插件已实现，待 Kettu Web 加载验证。** 开发计划（v0.5）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，P0 实测见 [docs/plan/spike-report.md](docs/plan/spike-report.md)，参考项目与测试环境见 [docs/plan/references.md](docs/plan/references.md)。
+
+## 当前实现（P1，只读）
+
+- `plugin/plugin.json`：memoryBackend（`write/update/delete=false`）+ 侧边栏 `home` + `memory-detail`。
+- `plugin/sh.kettu/main.js`：`getStatus / getSessionContext / list / get` 四个只读 hook；query 走 recall 去重，失败回退关键字；写操作返回 `read_only`。
+- `test/plugin.test.mjs`：11 项单测（映射、计数、分页、语义去重、回收过滤、fail-open、视图、错误码）。
+- 插件已放到 Kettu 容器共享目录 `/root/kettu-hindsight-memory/plugin`，可从 Kettu「市场 › 添加 › 从文件夹」加载。
 
 ## 为什么
 
@@ -34,10 +41,8 @@ references/  参考项目（git submodule，固定 commit，运行时不引用�
 
 ```sh
 git clone --recurse-submodules <repo>
-node --test test/
+npm test        # node --test test/*.test.mjs
 ```
-
-（P1 起生效；当前仓库只有规划文档。）
 
 ## 许可证
 

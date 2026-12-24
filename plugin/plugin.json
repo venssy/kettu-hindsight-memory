@@ -1,0 +1,106 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "kettu-hindsight-memory",
+  "displayName": "Hindsight 记忆",
+  "version": "0.1.0",
+  "description": "把 Hindsight 作为 Kettu 记忆后端：按全局 / 项目 / 机器人隔离 bank，在侧边栏浏览、搜索和阅读记忆。当前版本只读。",
+  "license": "MIT",
+  "keywords": ["memory", "hindsight", "semantic-search"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "kettu": ">=0.1.98",
+      "category": "productivity",
+      "title": {
+        "zh-CN": "Hindsight 记忆",
+        "en": "Hindsight Memory"
+      },
+      "description": {
+        "zh-CN": "把 Hindsight 作为 Kettu 记忆后端：三层 bank 隔离，侧边栏浏览与搜索。当前只读。",
+        "en": "Use Hindsight as Kettu's memory backend: per-layer banks, browse and search in the sidebar. Read-only for now."
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": ["network.custom", "sessions.summary"],
+      "settings": [
+        {
+          "key": "serverUrl",
+          "type": "url",
+          "title": { "zh-CN": "Hindsight 地址", "en": "Hindsight URL" },
+          "description": {
+            "zh-CN": "Hindsight API 根地址，例如 http://127.0.0.1:8888。填完按回车或点输入框外保存；保存后插件才被允许连它。",
+            "en": "Hindsight API base URL, e.g. http://127.0.0.1:8888. Press Enter or click outside to save; only a saved URL is reachable."
+          },
+          "required": true
+        },
+        {
+          "key": "apiToken",
+          "type": "secret",
+          "title": { "zh-CN": "API 令牌", "en": "API token" },
+          "description": {
+            "zh-CN": "可选。自建 Hindsight 无鉴权时留空；放在反向代理后需要 Bearer 令牌时填写。",
+            "en": "Optional. Leave empty when self-hosted Hindsight has no auth; fill when a reverse proxy requires a Bearer token."
+          },
+          "required": false
+        },
+        {
+          "key": "bankPrefix",
+          "type": "text",
+          "title": { "zh-CN": "bank 前缀", "en": "Bank prefix" },
+          "description": {
+            "zh-CN": "Kettu 的 bank 以此前缀命名：<前缀>-global、<前缀>-project-…。只允许小写字母、数字和连字符。",
+            "en": "Kettu banks are named <prefix>-global, <prefix>-project-… Lowercase letters, digits and hyphens only."
+          },
+          "default": "kettu",
+          "required": false
+        }
+      ],
+      "memoryBackend": {
+        "id": "hindsight-memory",
+        "title": { "zh-CN": "Hindsight 记忆", "en": "Hindsight Memory" },
+        "description": {
+          "zh-CN": "记忆保存在自建 Hindsight 的独立 bank；当前版本只读，不写入、不改动。",
+          "en": "Memories live in per-layer banks on your self-hosted Hindsight. This version is read-only."
+        },
+        "layers": ["global", "project", "bot"],
+        "capabilities": {
+          "semanticSearch": true,
+          "write": false,
+          "update": false,
+          "delete": false,
+          "sessionContext": true
+        }
+      },
+      "views": [
+        {
+          "id": "home",
+          "kind": "page",
+          "title": { "zh-CN": "Hindsight 记忆", "en": "Hindsight Memory" },
+          "description": {
+            "zh-CN": "浏览与搜索当前作用域的 Hindsight 记忆。",
+            "en": "Browse and search Hindsight memories in the current scope."
+          },
+          "icon": "database"
+        },
+        {
+          "id": "memory-detail",
+          "kind": "detail",
+          "title": { "zh-CN": "记忆详情", "en": "Memory details" }
+        }
+      ],
+      "slots": [
+        {
+          "slot": "sidebar.page",
+          "id": "hindsight-memory",
+          "title": { "zh-CN": "Hindsight 记忆", "en": "Hindsight Memory" },
+          "description": {
+            "zh-CN": "浏览、搜索和阅读 Hindsight 记忆。",
+            "en": "Browse, search and read Hindsight memories."
+          },
+          "icon": "./assets/sidebar-icon.svg",
+          "view": "home"
+        }
+      ]
+    }
+  }
+}
