@@ -25,7 +25,7 @@
 - 备份：宿主机 `/root/kettu-upgrade-backup-20261224-p0`（2.3 GB；含 `.kettu`、`state`、`remote`、`settings.json`、`versions/0.1.97`、`docker inspect`）。
 - 升级后：`kettu status` 正常；`8798` 返回 200；`settings.json` 7,473 B、`state/kettu-plugins.json` 287,963 B 仍在；旧 `versions/0.1.97` 保留，可软链回滚。
 - Hindsight：`/version` = `1.4.1`；features 含 `observations`、`sessions`、`store_document_text`、`bank_config_api`；内网无鉴权。
-- 现有 bank 计数不变：`codeg-source` 1190、`ops` 564、`codeg` 798、`hermes` 1433。
+- 现有 bank 计数不变：测试前后快照见 `docs/plan/evidence/p0/banks-{before,after}.json`；对比结果 `existing changed: {}`，仅新增 `kettu-test-p0`。`codeg-source` 1190、`ops` 564、`codeg` 798、`hermes` 1433。
 
 ## 3. 写入模式对比
 
@@ -71,7 +71,7 @@
 - `concise`/`verbatim` 只测 1 次，用于判断不可行；chunks 测 30 次。
 - 回收站恢复只测 1 个 unit；多 unit 线性成本待 P1 用 mock 覆盖。
 - **文件夹插件安装/加载未验证**：插件尚未实现，P1 首项在 Kettu Web 安装后验证。
-- 测试 bank `kettu-test-p0`（33 文档）保留；删除需授权（`DELETE /v1/default/banks/kettu-test-p0`）。
+- 测试 bank `kettu-test-p0`（33 文档）保留；删除需授权。`DELETE /v1/default/banks/{bank_id}` 见 1.4.1 OpenAPI，**未实跑**（避免破坏性验证）。
 
 ## 8. 复跑命令
 
@@ -80,7 +80,7 @@
 ssh <host> 'docker exec kettu kettu --version'
 curl -s http://<hs>:8888/version
 
-# 测试脚本在 /tmp/p0a.mjs、p0b.mjs、p0c.mjs、p0async.mjs、p0mode.mjs、p0bulk.mjs、p0upd.mjs
+# 测试脚本与 bank 前后快照：docs/plan/evidence/p0/（p0*.mjs、banks-*.json）
 # 通过 Kettu 容器执行，走插件同网络路径：
 ssh <host> 'docker exec -i kettu sh -lc "node --input-type=module -"' < p0bulk.mjs
 ```
@@ -89,5 +89,5 @@ ssh <host> 'docker exec -i kettu sh -lc "node --input-type=module -"' < p0bulk.m
 
 - chunks 模式牺牲事实抽取与 observation；Hindsight reflect 对 Kettu 写入内容的理解有限。
 - 恢复无批量接口；单文档 unit 极多时需限流。
-- 测试 bank 未清理；现有 bank 未被修改。
+- 测试 bank 未清理；现有 bank 未被修改（前后计数快照见 evidence/p0）。
 - 升级后旧版本回滚未实跑（仅保留目录与软链方案）。

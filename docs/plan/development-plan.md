@@ -45,7 +45,7 @@
 ### 2.2 Hindsight
 
 **上游规范**：OSS OpenAPI 1.4.1（`https://hindsight.ai/oss/openapi.json`，2026-12-23）。
-**实际部署**：容器 `hindsight` 已更新为 **1.4.1**（`ghcr.io/vectorize-io/hindsight:latest`，镜像构建于 2026-12-24），数据库 `hindsight_db`（pgvector 16）。
+**实际部署**：容器 `hindsight` 已更新为 **1.4.1**（`ghcr.io/vectorize-io/hindsight:latest`，容器于 2026-12-24 重建），数据库 `hindsight_db`（pgvector 16）。
 
 已核对的事实（1.4.1 实例，2026-12-24）：
 
@@ -300,7 +300,7 @@
 | AC-01 | 本地 git 仓库 + 两个固定 commit 子模块 + 计划入库 | `git log`、`git submodule status` |
 | AC-P0-01 | spike-report 覆盖 PG-1…PG-7，含命令与数字 | 文档评审 |
 | AC-P0-02 | 架构结论（A/B）与理由落盘 | 同上 |
-| AC-P0-03 | 全程使用现有容器，未触碰现有 bank | 命令记录 + bank 列表前后对比 |
+| AC-P0-03 | 全程使用现有容器，未触碰现有 bank | `docs/plan/evidence/p0/banks-{before,after}.json`：existing changed 为空 |
 | AC-P0-04 | Kettu 就地升级到 ≥0.1.98，回滚路径可用 | 已升级 0.1.101；回滚目录保留 |
 | AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | 实机截图/日志 |
 | AC-P1-02 | 三层 list/get 隔离，无跨 bank 泄漏 | 集成测试 + 手工 |

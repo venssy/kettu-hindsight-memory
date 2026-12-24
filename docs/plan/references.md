@@ -1,6 +1,6 @@
 # 参考项目与上游版本
 
-更新：2026-12-23。所有引用固定到 commit；运行时不 import `references/` 下代码。
+更新：2026-12-24。所有引用固定到 commit；运行时不 import `references/` 下代码。
 
 ## 1. 参考仓库（git submodule）
 
@@ -30,7 +30,7 @@
 | 仓库 | https://github.com/hindsightai/hindsight（原 vectorize-io/hindsight） |
 | 许可证 | 仓库 MIT；OSS OpenAPI 元数据 Apache-2.0（有出入，按更严格者处理） |
 | 规范 | https://hindsight.ai/oss/openapi.json，version 1.4.1，访问于 2026-12-23 |
-| 部署版本 | 容器 `hindsight` **1.4.1**（`ghcr.io/vectorize-io/hindsight:latest`，镜像构建 2026-12-24；`GET /version` 实测） |
+| 部署版本 | 容器 `hindsight` **1.4.1**（`ghcr.io/vectorize-io/hindsight:latest`，容器 2026-12-24 重建；`GET /version` 实测） |
 | 文档 | https://hindsight.ai/oss/developer/retain · /retrieval · /reflect · https://hindsight.ai/oss/api-reference |
 | 客户端 | Python / TypeScript / Go / Rust（仅用于核对字段，不引入依赖） |
 
@@ -43,7 +43,9 @@
 - `GET .../documents`（`tags`、`tags_match`、`time_field`、`offset`/`cursor`）、`GET/PATCH/DELETE .../documents/{document_id}`
 - `GET /health`、`GET /version`、`GET .../stats`、`PUT /v1/default/banks/{bank_id}`
 
-### 升级前后差异（已从 1.3.0 升到 1.4.1）
+### 1.4.1 与 1.3.0 的接口差异（历史参考，P0 以 1.4.1 为准）
+
+1.3.0 的对比来自 2026-12-23 对当时实例的只读抓取，未保留原始 OpenAPI 文件；需要追溯时以 1.4.1 实测为准。
 
 - 新增 `POST .../memories/invalidate` 批量失效（≤1,000/批）；恢复仍需逐条 PATCH `state='valid'`。
 - 文档列表新增 `next_cursor`；`offset` 仍可用。

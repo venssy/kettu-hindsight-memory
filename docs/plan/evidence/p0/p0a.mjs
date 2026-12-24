@@ -1,0 +1,21 @@
+const base='http://hindsight:8888';
+const bank='kettu-test-p0';
+const t=()=>performance.now();
+async function req(method,path,body){const s=t();const r=await fetch(base+path,{method,headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});const txt=await r.text();let j;try{j=JSON.parse(txt)}catch{j=txt}return {status:r.status,ms:Math.round(t()-s),json:j}}
+const out={};
+out.health=await req('GET','/health');
+out.version=await req('GET','/version');
+out.bank=await req('PUT',`/v1/default/banks/${bank}`,{name:'Kettu P0 test'});
+const id='kettu-p0-'+Date.now();
+const c1='项目发布约定：每周五 18:00 发布，发布前必须跑完回归测试。\nRelease is every Friday 18:00.';
+const meta={kettu_title:'发布约定',kettu_description:'项目发布流程与时间',kettu_agentId:'p0',kettu_sessionId:'s1'};
+out.retain1=await req('POST',`/v1/default/banks/${bank}/memories`,{async:false,items:[{content:c1,document_id:id,context:'p0 test',metadata:meta,tags:['kettu','kettu:active'],update_mode:'replace'}]});
+out.get1=await req('GET',`/v1/default/banks/${bank}/documents/${id}`);
+out.get1Check={status:out.get1.status,ms:out.get1.ms,sameText:out.get1.json?.original_text===c1,meta:out.get1.json?.document_metadata,tags:out.get1.json?.tags,created:out.get1.json?.created_at,updated:out.get1.json?.updated_at};
+const c2=c1+'\n例外：节假日顺延到下一个工作日。';
+out.retain2=await req('POST',`/v1/default/banks/${bank}/memories`,{async:false,items:[{content:c2,document_id:id,context:'p0 test',metadata:{...meta,kettu_title:'发布约定 v2'},tags:['kettu','kettu:active'],update_mode:'replace'}]});
+out.get2=await req('GET',`/v1/default/banks/${bank}/documents/${id}`);
+out.get2Check={status:out.get2.status,ms:out.get2.ms,sameText:out.get2.json?.original_text===c2,title:out.get2.json?.document_metadata?.kettu_title,tags:out.get2.json?.tags,id:out.get2.json?.id};
+out.list=await req('GET',`/v1/default/banks/${bank}/documents?tags=kettu%3Aactive&tags_match=all_strict&time_field=updated_at&limit=8`);
+out.listCheck={status:out.list.status,ms:out.list.ms,total:out.list.json?.total,items:(out.list.json?.items||[]).map(x=>({id:x.id,updated:x.updated_at,title:x.document_metadata?.kettu_title}))};
+console.log(JSON.stringify({id,out},null,2));
