@@ -38,6 +38,17 @@ function clip(value, max) {
   return text.length > max ? text.slice(0, max) : text
 }
 
+/** UTF-8 字节数；沙盒里没有 Buffer/TextEncoder。 */
+function utf8Len(value) {
+  const text = typeof value === 'string' ? value : ''
+  let bytes = 0
+  for (const ch of text) {
+    const code = ch.codePointAt(0) || 0
+    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4
+  }
+  return bytes
+}
+
 /** @param {unknown} value */
 function firstLine(value) {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -106,6 +117,15 @@ function scopeLabel(scope) {
   if (scope.layer === 'project') return `项目 · ${scope.projectName || scope.projectKey || ''}`
   if (scope.layer === 'bot') return `机器人 · ${scope.botName || scope.botId || ''}`
   return '记忆'
+}
+
+/** @param {string} bank @param {string} prefix */
+function isOwnBank(bank, prefix) {
+  return (
+    bank === `${prefix}-global` ||
+    bank.startsWith(`${prefix}-project-`) ||
+    bank.startsWith(`${prefix}-bot-`)
+  )
 }
 
 /** @param {any} doc */
@@ -308,7 +328,7 @@ async function getStatus() {
     const total = counts.global + counts.project + counts.bot
     return {
       healthy: true,
-      summary: `Hindsight ${version?.api_version || ''} · ${total} 条记忆`,
+      summary: `Hindsight ${version?.api_version || version?.version || ''} · ${total} 个记忆单元`,
       counts,
     }
   } catch (error) {
@@ -338,7 +358,7 @@ async function getSessionContext(payload) {
     for (const doc of Array.isArray(data?.items) ? data.items : []) {
       if (!isActiveDoc(doc)) continue
       const entry = docToEntry(doc, false)
-      const size = entry.title.length + entry.description.length
+      const size = utf8Len(entry.title) + utf8Len(entry.description)
       if (used + size > maxBytes) break
       used += size
       entries.push({
@@ -376,7 +396,8 @@ async function list(payload) {
     items: result.items.map((doc) => docToEntry(doc, false)),
     hasMore: result.hasMore,
     total: result.total,
-    mode: query === '' ? 'keyword' : 'keyword',
+    // 语义检索失败时这里就是关键字回退（mode 保留 keyword）
+    mode: 'keyword',
   }
 }
 
@@ -449,7 +470,7 @@ async function homeData(params, context) {
     {
       type: 'heading',
       level: 1,
-      text: query === '' ? 'Hindsight 记忆' : `搜索：${query}`,
+      text: query === '' ? 'Hindsight 记忆' : clip(`搜索：${query}`, 200),
       description: scopeLabel(scope),
       icon: 'database',
     },
@@ -483,15 +504,19 @@ async function homeData(params, context) {
     type: 'buttons',
     actions: [{ id: 'refresh', label: '刷新', icon: 'refresh' }],
   })
-  return { blocks, scope: [scopeLabel(scope)] }
+  return { blocks, scope: [clip(scopeLabel(scope), 80)] }
 }
 
 /** @param {any} params */
 async function detailData(params) {
-  const bank = clip(params?.bank, 64)
+  const bank = clip(params?.bank, 200)
   const id = clip(params?.id, 128)
   if (bank === '' || id === '') {
     return { title: '记忆不存在', body: '这条记录已过期，请从列表重新打开。' }
+  }
+  const prefix = await bankPrefix()
+  if (!isOwnBank(bank, prefix)) {
+    return { title: '记忆不存在', body: '这条记录不属于当前 Hindsight 前缀。' }
   }
   let doc
   try {
@@ -577,11 +602,13 @@ module.exports = {
     clip,
     firstLine,
     isoToMs,
+    utf8Len,
     formatTime,
     slugOf,
     hash8,
     scopeToBank,
     scopeLabel,
+    isOwnBank,
     isActiveDoc,
     docToEntry,
     queryString,

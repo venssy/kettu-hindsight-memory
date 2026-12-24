@@ -8,7 +8,7 @@
 
 - `plugin/plugin.json`：memoryBackend（`write/update/delete=false`）+ 侧边栏 `home` + `memory-detail`。
 - `plugin/sh.kettu/main.js`：`getStatus / getSessionContext / list / get` 四个只读 hook；query 走 recall 去重，失败回退关键字；写操作返回 `read_only`。
-- `test/plugin.test.mjs`：11 项单测（映射、计数、分页、语义去重、回收过滤、fail-open、视图、错误码）。
+- `test/plugin.test.mjs`：15 项单测（映射、计数、分页、语义去重、回收过滤、fail-open、视图、错误码）。
 - 插件已放到 Kettu 容器共享目录 `/root/kettu-hindsight-memory/plugin`，可从 Kettu「市场 › 添加 › 从文件夹」加载。
 
 ## 为什么

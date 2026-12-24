@@ -105,7 +105,7 @@ test('getStatus 汇总三层 bank 计数', async () => {
   assert.equal(status.healthy, true)
   assert.deepEqual(status.counts, { global: 2, project: 7, bot: 1 })
   assert.match(status.summary, /1\.4\.1/)
-  assert.match(status.summary, /10 条/)
+  assert.match(status.summary, /10 个记忆单元/)
 })
 
 test('list 无 query 使用活跃标签与分页', async () => {
@@ -199,6 +199,55 @@ test('401 映射为 auth_failed', async () => {
     () => t.get({ scope: { layer: 'global' }, id: 'd1' }),
     (err) => err instanceof t.HsError && err.code === 'auth_failed',
   )
+})
+
+test('detailData 支持长 project bank，且拒绝非本前缀 bank', async () => {
+  const prefix = 'a'.repeat(32)
+  const projectKey = 'b'.repeat(30)
+  const bank = t.scopeToBank({ layer: 'project', projectKey }, prefix)
+  assert.ok(bank.length > 64)
+  mockKettu({
+    settings: { serverUrl: 'http://hs:8888', bankPrefix: prefix },
+    fetchImpl: async (url) => {
+      assert.ok(url.includes(encodeURIComponent(bank)))
+      return json(activeDoc({ id: 'd1' }))
+    },
+  })
+  const data = await t.detailData({ bank, id: 'd1' })
+  assert.equal(data.title, '发布约定')
+  assert.equal(data.fields[0].value, bank)
+})
+
+test('detailData 拒绝其他 bank', async () => {
+  let called = false
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => {
+      called = true
+      return json(activeDoc())
+    },
+  })
+  const data = await t.detailData({ bank: 'other-global', id: 'd1' })
+  assert.equal(data.title, '记忆不存在')
+  assert.equal(called, false)
+})
+
+test('heading 与 scope 不超过 Kettu 上限', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => json({ items: [], total: 0 }),
+  })
+  const data = await t.homeData({ q: 'x'.repeat(200) }, {
+    project: { projectKey: 'k', projectName: 'p'.repeat(200) },
+  })
+  const heading = data.blocks.find((b) => b.type === 'heading')
+  assert.equal(heading.text.length, 200)
+  assert.equal(data.scope[0].length, 80)
+})
+
+test('utf8Len 按 UTF-8 字节计数', () => {
+  assert.equal(t.utf8Len('a中'), 4)
+  assert.equal(t.utf8Len('😀'), 4)
 })
 
 test('只读写入返回 read_only', () => {

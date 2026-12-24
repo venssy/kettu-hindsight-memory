@@ -234,7 +234,7 @@
 | 阶段 | 内容 | 产物 | 验收 | 估算 |
 | --- | --- | --- | --- | --- |
 | **P0 验证** | **已完成**：现有容器跑 PG-1…PG-7；Kettu 0.1.97 → 0.1.101；Hindsight 1.4.1 | `docs/plan/spike-report.md` | AC-P0-01…04 | 2 |
-| **P1 只读** | 代码与 11 项单测完成；插件已放入 Kettu 共享目录，待 Web「从文件夹」加载验证；status/list/get、侧边栏列表/搜索/详情已实现 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
+| **P1 只读** | 代码与 15 项单测完成；插件已放入 Kettu 共享目录，待 Web「从文件夹」加载验证；status/list/get、侧边栏列表/搜索/详情已实现 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
 | **P2 写入 + 回收站** | create/update/delete（入回收站）、恢复/永久清除的后端与视图动作、错误映射、幂等 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | 完整侧边栏（含回收站页）、overview.card、search.source、message.action、getSessionContext | 同上 | AC-P3-01…03 | 3 |
 | **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
