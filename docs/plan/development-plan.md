@@ -1,8 +1,8 @@
 # kettu-hindsight Memory · 开发计划
 
 - 任务：KHM-PLAN-001
-- 版本：0.6（2026-12-24）
-- 状态：P0 已完成；P1 只读代码、15 项单测与真实 Hindsight 集成通过；Kettu Web 文件夹加载待验证
+- 版本：0.7（2026-12-24）
+- 状态：P0 已完成；P1 只读代码、15 项单测与真实 Hindsight 集成通过；Web 客户端无插件文件夹安装入口，AC-P1-01 BLOCKED
 - 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器已升级到 0.1.101
 - 事实与假设分开标注；带 `OP-*` 的问题关闭前不进入实现（G0）。
 
@@ -234,7 +234,7 @@
 | 阶段 | 内容 | 产物 | 验收 | 估算 |
 | --- | --- | --- | --- | --- |
 | **P0 验证** | **已完成**：现有容器跑 PG-1…PG-7；Kettu 0.1.97 → 0.1.101；Hindsight 1.4.1 | `docs/plan/spike-report.md` | AC-P0-01…04 | 2 |
-| **P1 只读** | 代码与 15 项单测完成；真实 Hindsight（`p1test-global`）list/search/get/context/home 全通；待 Web「从文件夹」加载验证 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
+| **P1 只读** | 代码与 15 项单测完成；真实 Hindsight（`p1test-global`）全通；CDP 确认 Web 客户端无插件文件夹安装入口 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
 | **P2 写入 + 回收站** | create/update/delete（入回收站）、恢复/永久清除的后端与视图动作、错误映射、幂等 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | 完整侧边栏（含回收站页）、overview.card、search.source、message.action、getSessionContext | 同上 | AC-P3-01…03 | 3 |
 | **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
@@ -302,7 +302,7 @@
 | AC-P0-02 | 架构结论（A/B）与理由落盘 | 同上 |
 | AC-P0-03 | 全程使用现有容器，未触碰现有 bank | `docs/plan/evidence/p0/banks-{before,after}.json`：existing changed 为空 |
 | AC-P0-04 | Kettu 就地升级到 ≥0.1.98，回滚路径可用 | 已升级 0.1.101；回滚目录保留 |
-| AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | **待验证**：代码/单测/真实 API 通过，尚未在 Web 安装 |
+| AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | **BLOCKED（Web）**：见 [evidence/p1/cdp-market.md](evidence/p1/cdp-market.md)；需桌面应用或 GitHub 安装 |
 | AC-P1-01b | 真实 Hindsight 的 list/search/get/context/status/视图 | **通过**：`evidence/p1/real-integration.json`（3 文档；semantic；rows=3） |
 | AC-P1-02 | 三层 list/get 隔离，无跨 bank 泄漏 | 单测覆盖 scope→bank 与详情前缀校验；真实 global 通过 |
 | AC-P1-03 | query 语义检索、去重、`mode` 正确；失败回退关键字 | 通过：真实 recall semantic + 单测去重/回退 |
@@ -371,4 +371,5 @@ P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1
 1. 进入 P1：在 Kettu Web 安装一个最小文件夹插件，验证 0.1.101 的插件 API 1 与 `memoryBackend` 加载。
 2. 实现只读插件（status/list/get + 侧边栏列表/搜索/详情），使用 `kettu-test-p0` 与新建测试 scope。
 3. 用户确认 OP-4（bank 策略）与 OP-7（自动建 bank），P2 写入前定稿。
-4. 决定 `kettu-test-p0` 是否删除（OP-12）；保留则继续用于 P1。
+4. 选择 P1 加载方式：桌面应用「从文件夹」，或提供 GitHub 仓库地址；Web 端不可用。
+5. 决定 `kettu-test-p0` / `p1test-global` 是否删除（OP-12）。
