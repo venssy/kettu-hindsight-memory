@@ -2,14 +2,15 @@
 
 把 [Hindsight](https://github.com/hindsightai/hindsight) 作为 [Kettu](https://www.kettu.sh/) 的可插拔记忆后端：全局 / 项目 / 机器人记忆写入自建 Hindsight 的独立 bank，在 Kettu 内浏览、搜索、新建、编辑、删除，提供可恢复的回收站，并在会话开始时按作用域注入上下文。
 
-**状态：P1 只读插件已实现，真实 Hindsight 集成通过；Kettu Web 客户端无插件文件夹安装入口，加载验证 BLOCKED。** 开发计划（v0.7）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，P0 实测见 [docs/plan/spike-report.md](docs/plan/spike-report.md)，参考项目与测试环境见 [docs/plan/references.md](docs/plan/references.md)。
+**状态：P1 只读插件已完成并在 Kettu 0.1.101 通过 GitHub 安装验证。** 开发计划（v0.8）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，P0 实测见 [docs/plan/spike-report.md](docs/plan/spike-report.md)，参考项目与测试环境见 [docs/plan/references.md](docs/plan/references.md)。
 
 ## 当前实现（P1，只读）
 
 - `plugin/plugin.json`：memoryBackend（`write/update/delete=false`）+ 侧边栏 `home` + `memory-detail`。
 - `plugin/sh.kettu/main.js`：`getStatus / getSessionContext / list / get` 四个只读 hook；query 走 recall 去重，失败回退关键字；写操作返回 `read_only`。
 - `test/plugin.test.mjs`：15 项单测（映射、计数、分页、语义去重、回收过滤、fail-open、视图、错误码）。
-- 插件已放到 Kettu 容器共享目录 `/root/kettu-hindsight-memory/plugin`。Web 客户端无插件文件夹安装入口（见 `docs/plan/evidence/p1/cdp-market.md`）；需用桌面应用「从文件夹」或 GitHub 仓库安装。
+- GitHub 安装：市场 › 添加 › GitHub → `https://github.com/<org>/kettu-hindsight-memory/tree/main/plugin`；验证记录见 `docs/plan/evidence/p1/kettu-load.md`。
+- 当前只读；Kettu 默认记忆提供方保持 Hybrid Memory，Hindsight 可在「设置 › 记忆」手动切换。
 - 演示数据在 Hindsight bank `p1test-global`（3 条）；插件 settings 的 bank 前缀填 `p1test` 即可在侧边栏看到。
 
 ## 为什么
