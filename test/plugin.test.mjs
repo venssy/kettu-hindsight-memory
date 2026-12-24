@@ -492,3 +492,68 @@ test('回收站分页按钮', async () => {
   assert.ok(secondButtons.includes('prev'))
   assert.ok(secondButtons.includes('next'))
 })
+
+
+test('429 与超大响应映射', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => ({ status: 429, headers: {}, body: '{}' }),
+  })
+  await assert.rejects(
+    () => t.get({ scope: { layer: 'global' }, id: 'd1' }),
+    (err) => err instanceof t.HsError && err.code === 'rate_limited',
+  )
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => {
+      throw new Error('response is larger than 256 KB')
+    },
+  })
+  await assert.rejects(
+    () => t.get({ scope: { layer: 'global' }, id: 'd1' }),
+    (err) => err instanceof t.HsError && err.code === 'invalid_response',
+  )
+})
+
+test('回收失败时回滚 unit', async () => {
+  const revalidated = []
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url, init = {}) => {
+      const method = init.method || 'GET'
+      if (method === 'GET' && url.includes('/documents/d1')) return json(activeDoc())
+      if (method === 'GET' && url.includes('/memories/list')) return json({ items: [{ id: 'u1' }, { id: 'u2' }] })
+      if (method === 'POST' && url.includes('/memories/invalidate')) return json({})
+      if (method === 'PATCH' && url.includes('/documents/d1')) throw new Error('patch failed')
+      if (method === 'PATCH' && url.includes('/memories/')) {
+        revalidated.push({ id: decodeURIComponent(url.split('/').pop()), body: JSON.parse(init.body) })
+        return json({})
+      }
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+  })
+  await assert.rejects(
+    () => t.trashEntry({ scope: { layer: 'global' }, id: 'd1' }),
+    (err) => err instanceof t.HsError && err.code === 'failed',
+  )
+  assert.deepEqual(revalidated.map((x) => x.id), ['u1', 'u2'])
+  assert.ok(revalidated.every((x) => x.body.state === 'valid'))
+})
+
+test('session context 缓存按 bank+maxBytes 分区', async () => {
+  let calls = 0
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => {
+      calls++
+      return json({ items: [activeDoc()], total: 1 })
+    },
+  })
+  const a = await t.getSessionContext({ scope: { layer: 'global' }, maxBytes: 1000 })
+  const b = await t.getSessionContext({ scope: { layer: 'global' }, maxBytes: 1000 })
+  assert.equal(a.entries.length, 1)
+  assert.deepEqual(a, b)
+  assert.equal(calls, 1)
+  await t.getSessionContext({ scope: { layer: 'global' }, maxBytes: 2000 })
+  assert.equal(calls, 2)
+})

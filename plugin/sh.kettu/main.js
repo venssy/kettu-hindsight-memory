@@ -346,14 +346,16 @@ async function getStatus() {
   }
 }
 
-let contextCache = { bank: '', at: 0, data: null }
+let contextCache = { key: '', at: 0, data: null }
 
 /** @param {any} payload */
 async function getSessionContext(payload) {
   try {
     const prefix = await bankPrefix()
     const bank = scopeToBank(payload?.scope, prefix)
-    if (contextCache.bank === bank && Date.now() - contextCache.at < 5000) return contextCache.data
+    const maxBytes = Number.isFinite(payload?.maxBytes) ? payload.maxBytes : 16000
+    const cacheKey = `${bank}\0${maxBytes}`
+    if (contextCache.key === cacheKey && Date.now() - contextCache.at < 5000) return contextCache.data
     const data = await hs(
       `/v1/default/banks/${encodeURIComponent(bank)}/documents?` +
         queryString([
@@ -364,7 +366,6 @@ async function getSessionContext(payload) {
         ]),
       { timeoutMs: TIMEOUT_CONTEXT },
     )
-    const maxBytes = Number.isFinite(payload?.maxBytes) ? payload.maxBytes : 16000
     /** @type {any[]} */
     const entries = []
     let used = 0
@@ -382,7 +383,7 @@ async function getSessionContext(payload) {
       })
     }
     const out = { kind: 'entries', entries, total: entries.length }
-    contextCache = { bank, at: Date.now(), data: out }
+    contextCache = { key: cacheKey, at: Date.now(), data: out }
     return out
   } catch {
     return { kind: 'entries', entries: [] }

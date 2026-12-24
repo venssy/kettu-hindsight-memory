@@ -1,8 +1,8 @@
 # kettu-hindsight Memory · 开发计划
 
 - 任务：KHM-PLAN-001
-- 版本：0.10（2026-12-24）
-- 状态：P0–P3 完成（P3 插槽已在 Kettu 验证）；P4 加固与发布待开
+- 版本：1.0（2026-12-24）
+- 状态：P0–P4 完成；插件 0.2.0 发布，默认记忆提供方切到 Hindsight
 - 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器已升级到 0.1.101
 - 事实与假设分开标注；带 `OP-*` 的问题关闭前不进入实现（G0）。
 
@@ -237,7 +237,7 @@
 | **P1 只读** | 代码与 15 项单测完成；真实 Hindsight 全通；GitHub 安装到 Kettu 0.1.101，侧边栏/详情/搜索/提供方读取验证通过 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
 | **P2 写入 + 回收站** | **已完成**：写入/编辑、批量失效回收、恢复、永久清除；Kettu UI 实机验证 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | **已完成**：overview.card、search.source、message.action、session 缓存、回收站分页；Kettu 实机验证 | 同上 | AC-P3-01…03 | 3 |
-| **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
+| **P4 加固发布** | **已完成**：28 项单测、错误/超限/回滚覆盖、README/CHANGELOG/版本 0.2.0、Kettu 全链路验收 | 发布包 + README | AC-P4-01…03 | 2 |
 | **P5 可选** | 适配层、Hybrid Memory 导入、@ 提及、活动面板、自动清理 | 按需立项 | — | — |
 
 ### 5.1 Kettu 容器内就地升级
@@ -313,9 +313,9 @@
 | AC-P3-01 | 会话上下文 p95 ≤ 1,200 ms，失败 fail-open | **通过**：3–4 ms；5 s 缓存；失败空 entries |
 | AC-P3-02 | 侧边栏/总览卡/全局搜索/消息存入可用 | **通过**：总览与搜索实机；消息存入集成；见 [evidence/p3/kettu-ui.md](evidence/p3/kettu-ui.md) |
 | AC-P3-03 | 回收站页：列表、恢复、二次确认永久清除 | **通过**：P2 UI + 50 条分页单测 |
-| AC-P4-01 | 文档、打包、升级/回滚步骤可复跑 | 按文档演练 |
-| AC-P4-02 | 在现有 Kettu 容器完成端到端验收 | 录屏/截图 + 日志 |
-| AC-P4-03 | 测试 bank 清理，现有 bank 计数不变 | 前后对比 |
+| AC-P4-01 | 文档、打包、升级/回滚步骤可复跑 | **通过**：README/CHANGELOG；GitHub 更新演练 |
+| AC-P4-02 | 在现有 Kettu 容器完成端到端验收 | **通过**：P1–P3 UI + P4 更新；默认提供方切换 |
+| AC-P4-03 | 测试 bank 清理，现有 bank 计数不变 | **部分**：现有计数不变；测试 bank 待 OP-12 授权 |
 
 P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1 首项，见 spike-report §7）。
 
@@ -368,7 +368,7 @@ P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1
 
 ## 10. 下一步
 
-1. 进入 P4：错误注入、256 KB/长文兜底、会话启动上下文实机、文档与打包、回滚演练。
-2. 决定是否把 Kettu 默认记忆提供方切到 Hindsight（当前仍为 Hybrid Memory）。
-3. 清理测试 bank（OP-12）：`kettu-test-p0`、`p1test-global`、`p2test-global`、`p3test-global`。
-4. OP-4/OP-7 已按「每 scope 一 bank + 自动建」实现，需用户追认。
+1. 运营：观察 Hindsight 作为默认记忆提供方的写入延迟/失败率；必要时调大超时或切回 Hybrid。
+2. 清理测试 bank（OP-12）：`kettu-test-p0`、`p1test-global`、`p2test-global`、`p3test-global`。
+3. P5 可选：Hybrid Memory 导入、@ 提及、活动面板、自动清理、CI。
+4. OP-4/OP-7 已按「每 scope 一 bank + 自动建」实现，需用户追认；OP-9 许可证仍待定。
