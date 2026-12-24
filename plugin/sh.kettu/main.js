@@ -13,12 +13,14 @@ const MAX_TITLE = 80
 const MAX_DESC = 200
 const MAX_BODY = 8000
 const DETAIL_BODY = 20000
+const TRASH_REASON = 'kettu-trash'
 
 const TIMEOUT_STATUS = 4000
 const TIMEOUT_CONTEXT = 1200
 const TIMEOUT_LIST = 4000
 const TIMEOUT_RECALL = 3500
 const TIMEOUT_GET = 4000
+const TIMEOUT_WRITE = 5000
 
 class HsError extends Error {
   /** @param {string} code @param {string} message */
@@ -148,7 +150,7 @@ function docToEntry(doc, withBody) {
     body: withBody ? clip(text, MAX_BODY) : '',
     createdAt: isoToMs(doc?.created_at),
     updatedAt: isoToMs(doc?.updated_at),
-    readOnly: true,
+    readOnly: false,
   }
   if (meta.kettu_agentId || meta.kettu_sessionId) {
     entry.source = {
@@ -251,6 +253,14 @@ async function hs(path, options = {}) {
   } catch {
     throw new HsError('invalid_response', 'Hindsight 返回的内容看不懂')
   }
+}
+
+/** @param {string} bank @param {string} id */
+async function readDocumentAny(bank, id) {
+  return await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents/${encodeURIComponent(id)}`, {
+    timeoutMs: TIMEOUT_GET,
+    allow404: true,
+  })
 }
 
 /** @param {string} bank @param {string} id */
@@ -411,8 +421,254 @@ async function get(payload) {
   return doc === null ? null : docToEntry(doc, true)
 }
 
-function readOnly() {
-  return { ok: false, code: 'read_only', message: '当前版本只读；写入与回收站将在后续版本提供' }
+// ---------------------------------------------------------------------------
+// 写入与回收站
+// ---------------------------------------------------------------------------
+
+const ensuredBanks = new Set()
+
+function newId() {
+  return `kettu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/** 视图动作可显式传 bank；否则按 scope 计算。 */
+async function bankForPayload(payload) {
+  const prefix = await bankPrefix()
+  const explicit = clip(payload?.bank, 200)
+  if (explicit !== '' && isOwnBank(explicit, prefix)) return explicit
+  return scopeToBank(payload?.scope, prefix)
+}
+
+/** @param {any} scope */
+function bankNameOf(scope) {
+  if (scope?.layer === 'project') return `Kettu · ${scope.projectName || scope.projectKey || '项目'}`
+  if (scope?.layer === 'bot') return `Kettu · ${scope.botName || scope.botId || 'Bot'}`
+  return 'Kettu · 全局'
+}
+
+/** 首次写入时建 bank，并设置 chunks 抽取模式；已存在则尊重原配置。 */
+async function ensureBank(bank, name) {
+  if (ensuredBanks.has(bank)) return
+  const config = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/config`, {
+    timeoutMs: TIMEOUT_WRITE,
+    allow404: true,
+  })
+  if (config === null) {
+    await hs(`/v1/default/banks/${encodeURIComponent(bank)}`, {
+      method: 'PUT',
+      body: { name },
+      timeoutMs: TIMEOUT_WRITE,
+    })
+    await hs(`/v1/default/banks/${encodeURIComponent(bank)}/config`, {
+      method: 'PATCH',
+      body: { updates: { retain_extraction_mode: 'chunks' } },
+      timeoutMs: TIMEOUT_WRITE,
+    })
+  }
+  ensuredBanks.add(bank)
+}
+
+/** @param {any} draft */
+function validateDraft(draft) {
+  const title = typeof draft?.title === 'string' ? draft.title.trim() : ''
+  const description = typeof draft?.description === 'string' ? draft.description.trim() : ''
+  const body = typeof draft?.body === 'string' ? draft.body : ''
+  if (title === '') throw new HsError('invalid_params', '标题不能为空')
+  if (title.length > MAX_TITLE) throw new HsError('invalid_params', `标题不能超过 ${MAX_TITLE} 字`)
+  if (description.length > MAX_DESC) throw new HsError('invalid_params', `描述不能超过 ${MAX_DESC} 字`)
+  if (body.trim() === '') throw new HsError('invalid_params', '正文不能为空')
+  if (body.length > MAX_BODY) throw new HsError('invalid_params', `正文不能超过 ${MAX_BODY} 字`)
+  return { title, description, body }
+}
+
+/** @param {string} title @param {string} description @param {any} source */
+function metadataOf(title, description, source) {
+  /** @type {Record<string, string>} */
+  const meta = { kettu_title: title, kettu_description: description }
+  if (typeof source?.agentId === 'string' && source.agentId !== '') {
+    meta.kettu_agentId = clip(source.agentId, 200)
+  }
+  if (typeof source?.sessionId === 'string' && source.sessionId !== '') {
+    meta.kettu_sessionId = clip(source.sessionId, 200)
+  }
+  return meta
+}
+
+async function retainDocument(bank, id, draft, tags, source) {
+  await hs(`/v1/default/banks/${encodeURIComponent(bank)}/memories`, {
+    method: 'POST',
+    body: {
+      async: false,
+      items: [
+        {
+          content: draft.body,
+          document_id: id,
+          context: 'Kettu 记忆',
+          metadata: metadataOf(draft.title, draft.description, source),
+          tags,
+          update_mode: 'replace',
+        },
+      ],
+    },
+    timeoutMs: TIMEOUT_WRITE,
+  })
+}
+
+/** @param {any} payload */
+async function createEntry(payload) {
+  const bank = await bankForPayload(payload)
+  const draft = validateDraft(payload?.draft)
+  await ensureBank(bank, bankNameOf(payload?.scope))
+  const id = newId()
+  await retainDocument(bank, id, draft, [MARK_TAG, ACTIVE_TAG], payload?.source)
+  const doc = await readDocument(bank, id)
+  if (doc === null) throw new HsError('invalid_response', 'Hindsight 没有返回刚写入的记忆')
+  return { ok: true, entry: docToEntry(doc, true) }
+}
+
+/** @param {any} payload */
+async function updateEntry(payload) {
+  const bank = await bankForPayload(payload)
+  const id = typeof payload?.id === 'string' ? payload.id : ''
+  if (id === '') throw new HsError('invalid_params', '缺少记忆 id')
+  const existing = await readDocument(bank, id)
+  if (existing === null) throw new HsError('not_found', '这条记忆不存在或已在回收站')
+  const draft = validateDraft(payload?.draft)
+  const tags = (Array.isArray(existing.tags) ? existing.tags : [])
+    .filter((tag) => typeof tag === 'string' && tag !== TRASH_TAG)
+  if (!tags.includes(MARK_TAG)) tags.push(MARK_TAG)
+  if (!tags.includes(ACTIVE_TAG)) tags.push(ACTIVE_TAG)
+  await retainDocument(bank, id, draft, tags, payload?.source)
+  const doc = await readDocument(bank, id)
+  if (doc === null) throw new HsError('invalid_response', 'Hindsight 没有返回更新后的记忆')
+  return { ok: true, entry: docToEntry(doc, true) }
+}
+
+/** 分页列出某文档的 memory units；`state` 可选 valid/invalidated。 */
+async function listUnits(bank, documentId, state) {
+  /** @type {any[]} */
+  const units = []
+  let offset = 0
+  while (offset < 5000) {
+    const query = queryString([
+      ['document_id', documentId],
+      ['state', state || ''],
+      ['limit', 1000],
+      ['offset', offset],
+    ])
+    const data = await hs(
+      `/v1/default/banks/${encodeURIComponent(bank)}/memories/list?${query}`,
+      { timeoutMs: TIMEOUT_WRITE },
+    )
+    const items = Array.isArray(data?.items) ? data.items : []
+    for (const item of items) {
+      if (typeof item?.id === 'string') {
+        units.push({ id: item.id, reason: item.invalidation_reason, state: item.state })
+      }
+    }
+    if (items.length < 1000) break
+    offset += items.length
+  }
+  return units
+}
+
+async function invalidateUnits(bank, ids) {
+  for (let start = 0; start < ids.length; start += 1000) {
+    const chunk = ids.slice(start, start + 1000)
+    if (chunk.length === 0) continue
+    await hs(`/v1/default/banks/${encodeURIComponent(bank)}/memories/invalidate`, {
+      method: 'POST',
+      body: { memory_ids: chunk, reason: TRASH_REASON },
+      timeoutMs: TIMEOUT_WRITE,
+    })
+  }
+}
+
+async function revalidateUnits(bank, ids) {
+  for (const id of ids) {
+    try {
+      await hs(`/v1/default/banks/${encodeURIComponent(bank)}/memories/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: { state: 'valid' },
+        timeoutMs: TIMEOUT_WRITE,
+      })
+    } catch {
+      // 回滚尽力而为
+    }
+  }
+}
+
+/** @param {any} payload */
+async function trashEntry(payload) {
+  const bank = await bankForPayload(payload)
+  const id = typeof payload?.id === 'string' ? payload.id : ''
+  if (id === '') throw new HsError('invalid_params', '缺少记忆 id')
+  const doc = await readDocumentAny(bank, id)
+  if (doc === null) return { ok: true, deleted: false }
+  if (!isActiveDoc(doc)) return { ok: true, deleted: true }
+  const units = await listUnits(bank, id, null)
+  const ids = units.map((unit) => unit.id)
+  try {
+    await invalidateUnits(bank, ids)
+    await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { remove_tags: [ACTIVE_TAG], add_tags: [TRASH_TAG] },
+      timeoutMs: TIMEOUT_WRITE,
+    })
+  } catch (error) {
+    await revalidateUnits(bank, ids)
+    throw new HsError('failed', `移入回收站失败：${messageOf(error)}`)
+  }
+  return { ok: true, deleted: true }
+}
+
+/** @param {any} payload */
+async function restoreEntry(payload) {
+  const bank = await bankForPayload(payload)
+  const id = typeof payload?.id === 'string' ? payload.id : ''
+  if (id === '') throw new HsError('invalid_params', '缺少记忆 id')
+  const doc = await readDocumentAny(bank, id)
+  if (doc === null) throw new HsError('not_found', '这条记忆不存在')
+  const tags = Array.isArray(doc.tags) ? doc.tags : []
+  if (!tags.includes(TRASH_TAG)) return { ok: true, restored: false }
+  const units = await listUnits(bank, id, 'invalidated')
+  const ids = units.filter((unit) => unit.reason === TRASH_REASON).map((unit) => unit.id)
+  await revalidateUnits(bank, ids)
+  await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { remove_tags: [TRASH_TAG], add_tags: [ACTIVE_TAG] },
+    timeoutMs: TIMEOUT_WRITE,
+  })
+  return { ok: true, restored: true }
+}
+
+/** @param {any} payload */
+async function purgeEntry(payload) {
+  const bank = await bankForPayload(payload)
+  const id = typeof payload?.id === 'string' ? payload.id : ''
+  if (id === '') throw new HsError('invalid_params', '缺少记忆 id')
+  const result = await hs(
+    `/v1/default/banks/${encodeURIComponent(bank)}/documents/${encodeURIComponent(id)}`,
+    { method: 'DELETE', timeoutMs: TIMEOUT_WRITE, allow404: true },
+  )
+  return { ok: true, purged: result !== null }
+}
+
+/** @param {string} bank @param {{ limit: number, offset: number }} opts */
+async function listTrashDocuments(bank, opts) {
+  const query = queryString([
+    ['tags', TRASH_TAG],
+    ['tags_match', 'all_strict'],
+    ['time_field', 'updated_at'],
+    ['limit', opts.limit],
+    ['offset', opts.offset],
+  ])
+  const data = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents?${query}`, {
+    timeoutMs: TIMEOUT_LIST,
+  })
+  const items = Array.isArray(data?.items) ? data.items : []
+  const total = Number.isFinite(data?.total) ? data.total : items.length
+  return { items, total, hasMore: opts.offset + items.length < total }
 }
 
 // ---------------------------------------------------------------------------
@@ -446,6 +702,31 @@ function rowOf(entry, bank) {
         label: '打开',
         open: { view: 'memory-detail', params: { bank, id: entry.id } },
       },
+      {
+        id: 'edit',
+        label: '编辑',
+        icon: 'edit',
+        open: { view: 'memory-edit', params: { bank, id: entry.id } },
+      },
+      {
+        id: 'trash',
+        label: '删除',
+        icon: 'trash',
+        destructive: true,
+        confirm: '把这条记忆移入回收站？',
+      },
+    ],
+  }
+}
+
+/** @param {'home' | 'trash'} current */
+function tabsBlock(current) {
+  return {
+    type: 'buttons',
+    actions: [
+      { id: 'tab-home', label: '记忆', icon: 'database', open: { view: 'home' }, primary: current === 'home' },
+      { id: 'tab-trash', label: '回收站', icon: 'trash', open: { view: 'trash' }, primary: current === 'trash' },
+      { id: 'new', label: '新建', icon: 'plus' },
     ],
   }
 }
@@ -467,6 +748,7 @@ async function homeData(params, context) {
   }
   /** @type {any[]} */
   const blocks = [
+    tabsBlock('home'),
     {
       type: 'heading',
       level: 1,
@@ -509,6 +791,7 @@ async function homeData(params, context) {
 
 /** @param {any} params */
 async function detailData(params) {
+  const trash = params?.trash === '1'
   const bank = clip(params?.bank, 200)
   const id = clip(params?.id, 128)
   if (bank === '' || id === '') {
@@ -520,12 +803,15 @@ async function detailData(params) {
   }
   let doc
   try {
-    doc = await readDocument(bank, id)
+    doc = trash ? await readDocumentAny(bank, id) : await readDocument(bank, id)
   } catch (err) {
     return { title: '读不到这条记忆', body: messageOf(err) }
   }
   if (doc === null) {
     return { title: '记忆不存在', body: '这条记忆可能已删除或进入回收站。' }
+  }
+  if (trash && !(Array.isArray(doc.tags) && doc.tags.includes(TRASH_TAG))) {
+    return { title: '记忆不在回收站', body: '这条记忆可能已恢复或永久删除。' }
   }
   const entry = docToEntry(doc, true)
   const meta = doc.document_metadata || {}
@@ -550,8 +836,108 @@ async function detailData(params) {
   }
   const badges = []
   if (meta.kettu_title) badges.push({ text: 'Hindsight', tone: 'info' })
+  if (trash) badges.push({ text: '回收站', tone: 'warning' })
   if (badges.length > 0) out.badges = badges
+  if (trash) {
+    out.actions = [
+      { id: 'restore', label: '恢复', icon: 'refresh', primary: true },
+      { id: 'purge', label: '永久清除', icon: 'trash', destructive: true, confirm: '永久删除这条记忆？此操作不可恢复。' },
+    ]
+  } else {
+    out.actions = [
+      { id: 'edit', label: '编辑', icon: 'edit', open: { view: 'memory-edit', params: { bank, id } } },
+      { id: 'trash', label: '删除', icon: 'trash', destructive: true, confirm: '把这条记忆移入回收站？' },
+    ]
+  }
   return out
+}
+
+/** @param {any} params @param {any} context */
+async function trashData(params, context) {
+  const prefix = await bankPrefix()
+  const scope = viewScope(context)
+  const bank = scopeToBank(scope, prefix)
+  /** @type {any[]} */
+  let rows = []
+  let error = ''
+  let total = 0
+  try {
+    const result = await listTrashDocuments(bank, { limit: 50, offset: 0 })
+    total = result.total
+    rows = result.items.map((doc) => {
+      const entry = docToEntry(doc, false)
+      return {
+        id: entry.id,
+        title: entry.title,
+        subtitle: entry.description,
+        icon: 'trash',
+        end: formatTime(entry.updatedAt),
+        badges: [{ text: '回收站', tone: 'warning' }],
+        actions: [
+          {
+            id: 'open',
+            label: '查看',
+            open: { view: 'memory-detail', params: { bank, id: entry.id, trash: '1' } },
+          },
+          { id: 'restore', label: '恢复', icon: 'refresh', primary: true },
+          {
+            id: 'purge',
+            label: '永久清除',
+            icon: 'trash',
+            destructive: true,
+            confirm: '永久删除这条记忆？此操作不可恢复。',
+          },
+        ],
+      }
+    })
+  } catch (err) {
+    error = messageOf(err)
+  }
+  /** @type {any[]} */
+  const blocks = [
+    tabsBlock('trash'),
+    {
+      type: 'heading',
+      level: 1,
+      text: '回收站',
+      description: `${scopeLabel(scope)} · ${total} 条`,
+      icon: 'trash',
+    },
+  ]
+  if (error !== '') blocks.push({ type: 'notice', tone: 'danger', title: '读取失败', text: error })
+  if (rows.length > 0) blocks.push({ type: 'list', rows })
+  else if (error === '') {
+    blocks.push({ type: 'empty', title: '回收站是空的', description: '删除的记忆会先放到这里，可恢复或永久清除。' })
+  }
+  blocks.push({ type: 'buttons', actions: [{ id: 'refresh', label: '刷新', icon: 'refresh' }] })
+  return { blocks, scope: [clip(scopeLabel(scope), 80)] }
+}
+
+/** @param {any} params */
+async function editData(params) {
+  const prefix = await bankPrefix()
+  const bank = clip(params?.bank, 200)
+  if (bank === '' || !isOwnBank(bank, prefix)) {
+    throw new HsError('invalid_params', '记忆作用域无效')
+  }
+  const id = clip(params?.id, 128)
+  /** @type {any} */
+  let entry = { title: '', description: '', body: '' }
+  if (id !== '') {
+    const doc = await readDocument(bank, id)
+    if (doc === null) throw new HsError('not_found', '这条记忆不存在或已在回收站')
+    entry = docToEntry(doc, true)
+  }
+  return {
+    fields: [
+      { type: 'text', key: 'title', label: '标题', value: entry.title, required: true, maxLength: MAX_TITLE },
+      { type: 'text', key: 'description', label: '描述', value: entry.description, maxLength: MAX_DESC },
+      { type: 'text', key: 'body', label: '正文', value: entry.body, required: true, maxLength: MAX_BODY, lines: 12 },
+    ],
+    submit: { id: 'save', label: '保存', primary: true },
+    actions: [{ id: 'cancel', label: '取消', open: { view: 'home' } }],
+    scope: [bank],
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -562,26 +948,87 @@ kettu.on('memory.getStatus', getStatus)
 kettu.on('memory.getSessionContext', getSessionContext)
 kettu.on('memory.list', list)
 kettu.on('memory.get', get)
-kettu.on('memory.create', async () => readOnly())
-kettu.on('memory.update', async () => readOnly())
-kettu.on('memory.delete', async () => ({ ok: false, code: 'read_only', message: readOnly().message }))
+async function writeHook(fn, payload) {
+  try {
+    return await fn(payload)
+  } catch (error) {
+    return { ok: false, code: codeOf(error), message: messageOf(error) }
+  }
+}
+
+kettu.on('memory.create', (payload) => writeHook(createEntry, payload))
+kettu.on('memory.update', (payload) => writeHook(updateEntry, payload))
+kettu.on('memory.delete', (payload) => writeHook(trashEntry, payload))
 
 kettu.on('view.data', async ({ view, params, context }) => {
   if (view === 'home') return homeData(params, context)
+  if (view === 'trash') return trashData(params, context)
+  if (view === 'memory-edit') return editData(params)
   if (view === 'memory-detail') return detailData(params)
   return undefined
 })
 
-kettu.on('view.action', async ({ action, values }) => {
-  if (action === 'search') {
-    const q = clip(values?.q, 200).trim()
-    return { open: { view: 'home', params: q === '' ? {} : { q } } }
+function formText(values, key) {
+  const value = values?.[key]
+  return typeof value === 'string' ? value : ''
+}
+
+kettu.on('view.action', async ({ action, values, params, context, row }) => {
+  try {
+    if (action === 'search') {
+      const q = clip(values?.q, 200).trim()
+      return { open: { view: 'home', params: q === '' ? {} : { q } } }
+    }
+    if (action === 'refresh') {
+      await kettu.call('views.refresh')
+      return undefined
+    }
+    if (action === 'new') {
+      const prefix = await bankPrefix()
+      const bank = scopeToBank(viewScope(context), prefix)
+      return { open: { view: 'memory-edit', params: { bank } } }
+    }
+    if (action === 'cancel') return { open: { view: 'home' } }
+    if (action === 'save') {
+      const scope = viewScope(context)
+      const bank = await bankForPayload(params)
+      const draft = {
+        title: formText(values, 'title'),
+        description: formText(values, 'description'),
+        body: formText(values, 'body'),
+      }
+      const source = { agentId: null, sessionId: context?.session?.id || null }
+      const id = clip(params?.id, 128)
+      const result =
+        id === ''
+          ? await createEntry({ scope, bank, draft, source })
+          : await updateEntry({ scope, bank, id, draft, source })
+      if (!result.ok) return { error: result.message }
+      await kettu.call('views.refresh')
+      return { open: { view: 'memory-detail', params: { bank, id: result.entry.id } } }
+    }
+    if (action === 'trash') {
+      const id = clip(row || params?.id, 128)
+      await trashEntry({ scope: viewScope(context), bank: params?.bank, id })
+      await kettu.call('views.refresh')
+      return { notice: '已移入回收站' }
+    }
+    if (action === 'restore') {
+      const id = clip(row || params?.id, 128)
+      await restoreEntry({ scope: viewScope(context), bank: params?.bank, id })
+      await kettu.call('views.refresh')
+      return { notice: '已恢复' }
+    }
+    if (action === 'purge') {
+      const id = clip(row || params?.id, 128)
+      await purgeEntry({ scope: viewScope(context), bank: params?.bank, id })
+      await kettu.call('views.refresh')
+      return { notice: '已永久清除' }
+    }
+    return { error: `没有这个动作 ${action}` }
+  } catch (error) {
+    return { error: messageOf(error) }
   }
-  if (action === 'refresh') {
-    await kettu.call('views.refresh', { view: 'home' })
-    return undefined
-  }
-  return { error: `没有这个动作 ${action}` }
 })
 
 kettu.on('settings.changed', async () => {
@@ -616,8 +1063,15 @@ module.exports = {
     getSessionContext,
     list,
     get,
+    createEntry,
+    updateEntry,
+    trashEntry,
+    restoreEntry,
+    purgeEntry,
+    listUnits,
     homeData,
     detailData,
-    readOnly,
+    trashData,
+    editData,
   },
 }

@@ -77,7 +77,7 @@ test('docToEntry 映射字段、截断与来源', () => {
   assert.equal(entry.title, '发布约定')
   assert.equal(entry.description, '周五发布')
   assert.equal(entry.body, '发布约定：每周五发布\n第二行')
-  assert.equal(entry.readOnly, true)
+  assert.equal(entry.readOnly, false)
   assert.equal(entry.source.agentId, 'a1')
   assert.equal(entry.createdAt, Date.parse('2026-12-24T01:00:00Z'))
   const long = t.docToEntry(activeDoc({ original_text: 'x'.repeat(9000), document_metadata: {} }), true)
@@ -250,8 +250,168 @@ test('utf8Len 按 UTF-8 字节计数', () => {
   assert.equal(t.utf8Len('😀'), 4)
 })
 
-test('只读写入返回 read_only', () => {
-  const out = t.readOnly()
-  assert.equal(out.ok, false)
-  assert.equal(out.code, 'read_only')
+test('create 首次写入建 bank 并设置 chunks', async () => {
+  const calls = []
+  let retained = null
+  mockKettu({
+    settings: { serverUrl: 'http://hs:8888', bankPrefix: 't1' },
+    fetchImpl: async (url, init = {}) => {
+      const method = init.method || 'GET'
+      calls.push(`${method} ${url}`)
+      if (method === 'GET' && url.endsWith('/config')) return { status: 404, headers: {}, body: '{}' }
+      if (method === 'PUT' && /\/banks\/t1-global$/.test(url)) return json({ bank_id: 't1-global' })
+      if (method === 'PATCH' && url.endsWith('/config')) return json({})
+      if (method === 'POST' && url.endsWith('/memories')) {
+        const item = JSON.parse(init.body).items[0]
+        retained = { id: item.document_id, content: item.content, metadata: item.metadata, tags: item.tags }
+        return json({ success: true, items_count: 1, async: false })
+      }
+      if (method === 'GET' && url.includes('/documents/')) {
+        const id = decodeURIComponent(url.split('/').pop())
+        return json(activeDoc({ id, bank_id: 't1-global', original_text: retained.content, document_metadata: retained.metadata, tags: retained.tags }))
+      }
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+  })
+  const res = await t.createEntry({
+    scope: { layer: 'global' },
+    draft: { title: '新记忆', description: '描述', body: '正文' },
+    source: { agentId: 'a1', sessionId: 's1' },
+  })
+  assert.equal(res.ok, true)
+  assert.equal(res.entry.title, '新记忆')
+  assert.equal(res.entry.body, '正文')
+  assert.ok(calls.some((c) => c.startsWith('PUT ') && c.includes('/v1/default/banks/t1-global')))
+  assert.ok(calls.some((c) => c.startsWith('PATCH ') && c.includes('/v1/default/banks/t1-global/config')))
+  assert.ok(calls.some((c) => c.startsWith('POST ') && c.includes('/v1/default/banks/t1-global/memories')))
+})
+
+test('update 保留 id 与额外 tags', async () => {
+  let retained = null
+  mockKettu({
+    settings: { serverUrl: 'http://hs:8888', bankPrefix: 't2' },
+    fetchImpl: async (url, init = {}) => {
+      const method = init.method || 'GET'
+      if (method === 'GET' && url.includes('/documents/m1')) {
+        return json(activeDoc({
+          id: 'm1',
+          bank_id: 't2-global',
+          tags: retained ? retained.tags : ['kettu', 'kettu:active', 'layer:x'],
+          original_text: retained ? retained.content : '旧正文',
+          document_metadata: retained ? retained.metadata : { kettu_title: '旧标题' },
+        }))
+      }
+      if (method === 'POST' && url.endsWith('/memories')) {
+        const item = JSON.parse(init.body).items[0]
+        retained = { tags: item.tags, content: item.content, metadata: item.metadata }
+        return json({ success: true, items_count: 1, async: false })
+      }
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+  })
+  const res = await t.updateEntry({
+    scope: { layer: 'global' },
+    id: 'm1',
+    draft: { title: '新标题', description: '新描述', body: '新正文' },
+    source: { agentId: null, sessionId: 's1' },
+  })
+  assert.equal(res.ok, true)
+  assert.equal(res.entry.id, 'm1')
+  assert.equal(res.entry.title, '新标题')
+  assert.equal(res.entry.body, '新正文')
+  assert.ok(retained.tags.includes('layer:x'))
+  assert.ok(retained.tags.includes('kettu:active'))
+})
+
+test('trash 批量失效并打回收站标签', async () => {
+  const calls = []
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url, init = {}) => {
+      const method = init.method || 'GET'
+      calls.push(`${method} ${url}`)
+      if (method === 'GET' && url.includes('/documents/d1')) return json(activeDoc())
+      if (method === 'GET' && url.includes('/memories/list')) return json({ items: [{ id: 'u1' }, { id: 'u2' }], total: 2 })
+      if (method === 'POST' && url.endsWith('/memories/invalidate')) return json({})
+      if (method === 'PATCH' && url.includes('/documents/d1')) return json({ success: true })
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+  })
+  const res = await t.trashEntry({ scope: { layer: 'global' }, id: 'd1' })
+  assert.deepEqual(res, { ok: true, deleted: true })
+  assert.ok(calls.some((c) => c.includes('/memories/invalidate')))
+  assert.ok(calls.some((c) => c.includes('/documents/d1')))
+})
+
+test('restore 只恢复 kettu-trash 失效的 unit', async () => {
+  const patched = []
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url, init = {}) => {
+      const method = init.method || 'GET'
+      if (method === 'GET' && url.includes('/documents/d1')) {
+        return json(activeDoc({ tags: ['kettu', 'kettu:trash'] }))
+      }
+      if (method === 'GET' && url.includes('/memories/list')) {
+        return json({
+          items: [
+            { id: 'u1', invalidation_reason: 'kettu-trash' },
+            { id: 'u2', invalidation_reason: 'other' },
+          ],
+        })
+      }
+      if (method === 'PATCH' && url.includes('/memories/')) {
+        patched.push(decodeURIComponent(url.split('/').pop()))
+        return json({})
+      }
+      if (method === 'PATCH' && url.includes('/documents/d1')) return json({ success: true })
+      throw new Error(`unexpected ${method} ${url}`)
+    },
+  })
+  const res = await t.restoreEntry({ scope: { layer: 'global' }, id: 'd1' })
+  assert.deepEqual(res, { ok: true, restored: true })
+  assert.deepEqual(patched, ['u1'])
+})
+
+test('purge 删除 document', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url, init = {}) => {
+      assert.equal(init.method, 'DELETE')
+      assert.match(url, /\/documents\/d1$/)
+      return json({ success: true })
+    },
+  })
+  const res = await t.purgeEntry({ scope: { layer: 'global' }, id: 'd1' })
+  assert.deepEqual(res, { ok: true, purged: true })
+})
+
+test('create 校验标题与正文', async () => {
+  let called = false
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => {
+      called = true
+      return json({})
+    },
+  })
+  await assert.rejects(
+    () => t.createEntry({ scope: { layer: 'global' }, draft: { title: '', body: '' } }),
+    (err) => err instanceof t.HsError && err.code === 'invalid_params',
+  )
+  assert.equal(called, false)
+})
+
+test('trash 视图列出回收站条目', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url) => {
+      assert.match(url, /tags=kettu%3Atrash/)
+      return json({ items: [activeDoc({ tags: ['kettu', 'kettu:trash'] })], total: 1 })
+    },
+  })
+  const data = await t.trashData({}, {})
+  const listBlock = data.blocks.find((b) => b.type === 'list')
+  assert.equal(listBlock.rows.length, 1)
+  assert.equal(listBlock.rows[0].badges[0].text, '回收站')
 })

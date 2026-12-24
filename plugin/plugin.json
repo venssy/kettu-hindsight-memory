@@ -3,7 +3,7 @@
   "name": "kettu-hindsight-memory",
   "displayName": "Hindsight 记忆",
   "version": "0.1.0",
-  "description": "把 Hindsight 作为 Kettu 记忆后端：按全局 / 项目 / 机器人隔离 bank，在侧边栏浏览、搜索和阅读记忆。当前版本只读。",
+  "description": "把 Hindsight 作为 Kettu 记忆后端：按全局 / 项目 / 机器人隔离 bank，在侧边栏浏览、搜索、写入、编辑与回收站恢复。",
   "keywords": [
     "memory",
     "hindsight",
@@ -19,8 +19,8 @@
         "en": "Hindsight Memory"
       },
       "description": {
-        "zh-CN": "把 Hindsight 作为 Kettu 记忆后端：三层 bank 隔离，侧边栏浏览与搜索。当前只读。",
-        "en": "Use Hindsight as Kettu's memory backend: per-layer banks, browse and search in the sidebar. Read-only for now."
+        "zh-CN": "把 Hindsight 作为 Kettu 记忆后端：三层 bank 隔离，侧边栏浏览、搜索、写入与回收站。",
+        "en": "Use Hindsight as Kettu's memory backend: per-layer banks, browse, search, write and trash recovery in the sidebar."
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -77,8 +77,8 @@
           "en": "Hindsight Memory"
         },
         "description": {
-          "zh-CN": "记忆保存在自建 Hindsight 的独立 bank；当前版本只读，不写入、不改动。",
-          "en": "Memories live in per-layer banks on your self-hosted Hindsight. This version is read-only."
+          "zh-CN": "记忆保存在自建 Hindsight 的独立 bank；支持写入、编辑、删除进回收站与恢复。",
+          "en": "Memories live in per-layer banks on your self-hosted Hindsight, with write, edit, trash and restore."
         },
         "layers": [
           "global",
@@ -87,9 +87,9 @@
         ],
         "capabilities": {
           "semanticSearch": true,
-          "write": false,
-          "update": false,
-          "delete": false,
+          "write": true,
+          "update": true,
+          "delete": true,
           "sessionContext": true
         }
       },
@@ -113,6 +113,27 @@
           "title": {
             "zh-CN": "记忆详情",
             "en": "Memory details"
+          }
+        },
+        {
+          "id": "trash",
+          "kind": "page",
+          "title": {
+            "zh-CN": "回收站",
+            "en": "Trash"
+          },
+          "description": {
+            "zh-CN": "恢复或永久清除已删除的记忆。",
+            "en": "Restore or permanently delete trashed memories."
+          },
+          "icon": "trash"
+        },
+        {
+          "id": "memory-edit",
+          "kind": "form",
+          "title": {
+            "zh-CN": "编辑记忆",
+            "en": "Edit memory"
           }
         }
       ],

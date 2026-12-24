@@ -1,0 +1,216 @@
+{
+  "create": {
+    "ms": 447,
+    "ok": true,
+    "id": "kettu-my13op90-7pkg53e7",
+    "title": "P2 写入测试"
+  },
+  "list": {
+    "ms": 3,
+    "v": {
+      "items": [
+        {
+          "id": "kettu-my13op90-7pkg53e7",
+          "title": "P2 写入测试",
+          "description": "创建",
+          "body": "",
+          "createdAt": 1798088867245,
+          "updatedAt": 1798088867245,
+          "readOnly": false,
+          "source": {
+            "agentId": "p2",
+            "sessionId": "s2"
+          }
+        }
+      ],
+      "hasMore": false,
+      "total": 1,
+      "mode": "keyword"
+    }
+  },
+  "get": {
+    "ms": 4,
+    "v": {
+      "id": "kettu-my13op90-7pkg53e7",
+      "title": "P2 写入测试",
+      "description": "创建",
+      "body": "回收站 round-trip 内容。",
+      "createdAt": 1798088867245,
+      "updatedAt": 1798088867245,
+      "readOnly": false,
+      "source": {
+        "agentId": "p2",
+        "sessionId": "s2"
+      }
+    }
+  },
+  "update": {
+    "ms": 255,
+    "ok": true,
+    "title": "P2 更新",
+    "body": "更新后的正文。",
+    "sameId": true
+  },
+  "trash": {
+    "ms": 29,
+    "ok": true,
+    "deleted": true
+  },
+  "afterTrashList": {
+    "ms": 3,
+    "v": {
+      "items": [],
+      "hasMore": false,
+      "total": 0,
+      "mode": "keyword"
+    }
+  },
+  "afterTrashGet": null,
+  "trashView": {
+    "blocks": [
+      {
+        "type": "buttons",
+        "actions": [
+          {
+            "id": "tab-home",
+            "label": "记忆",
+            "icon": "database",
+            "open": {
+              "view": "home"
+            },
+            "primary": false
+          },
+          {
+            "id": "tab-trash",
+            "label": "回收站",
+            "icon": "trash",
+            "open": {
+              "view": "trash"
+            },
+            "primary": true
+          },
+          {
+            "id": "new",
+            "label": "新建",
+            "icon": "plus"
+          }
+        ]
+      },
+      {
+        "type": "heading",
+        "level": 1,
+        "text": "回收站",
+        "description": "全局 · 1 条",
+        "icon": "trash"
+      },
+      {
+        "type": "list",
+        "rows": [
+          {
+            "id": "kettu-my13op90-7pkg53e7",
+            "title": "P2 更新",
+            "subtitle": "更新",
+            "icon": "trash",
+            "end": "2026-12-24 13:07",
+            "badges": [
+              {
+                "text": "回收站",
+                "tone": "warning"
+              }
+            ],
+            "actions": [
+              {
+                "id": "open",
+                "label": "查看",
+                "open": {
+                  "view": "memory-detail",
+                  "params": {
+                    "bank": "p2test-global",
+                    "id": "kettu-my13op90-7pkg53e7",
+                    "trash": "1"
+                  }
+                }
+              },
+              {
+                "id": "restore",
+                "label": "恢复",
+                "icon": "refresh",
+                "primary": true
+              },
+              {
+                "id": "purge",
+                "label": "永久清除",
+                "icon": "trash",
+                "destructive": true,
+                "confirm": "永久删除这条记忆？此操作不可恢复。"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "buttons",
+        "actions": [
+          {
+            "id": "refresh",
+            "label": "刷新",
+            "icon": "refresh"
+          }
+        ]
+      }
+    ],
+    "scope": [
+      "全局"
+    ]
+  },
+  "trashRows": [
+    "kettu-my13op90-7pkg53e7"
+  ],
+  "restore": {
+    "ms": 138,
+    "ok": true,
+    "restored": true
+  },
+  "afterRestoreList": {
+    "ms": 5,
+    "v": {
+      "items": [
+        {
+          "id": "kettu-my13op90-7pkg53e7",
+          "title": "P2 更新",
+          "description": "更新",
+          "body": "",
+          "createdAt": 1798088867245,
+          "updatedAt": 1798088867716,
+          "readOnly": false,
+          "source": {
+            "agentId": "p2",
+            "sessionId": "s2"
+          }
+        }
+      ],
+      "hasMore": false,
+      "total": 1,
+      "mode": "keyword"
+    }
+  },
+  "afterRestoreGet": {
+    "id": "kettu-my13op90-7pkg53e7",
+    "title": "P2 更新",
+    "description": "更新",
+    "body": "更新后的正文。",
+    "createdAt": 1798088867245,
+    "updatedAt": 1798088867716,
+    "readOnly": false,
+    "source": {
+      "agentId": "p2",
+      "sessionId": "s2"
+    }
+  },
+  "purge": {
+    "ms": 8,
+    "ok": true,
+    "purged": true
+  },
+  "afterPurgeGet": null
+}
