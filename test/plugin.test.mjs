@@ -23,9 +23,11 @@ function json(data, status = 200) {
 
 function mockKettu({ settings = {}, secret = '', fetchImpl } = {}) {
   const calls = []
+  const store = new Map()
   const kettu = {
     handlers,
     calls,
+    store,
     on(name, fn) {
       handlers[name] = fn
     },
@@ -35,6 +37,15 @@ function mockKettu({ settings = {}, secret = '', fetchImpl } = {}) {
       if (name === 'settings.secret') return secret === '' ? null : secret
       if (name === 'network.fetch') return fetchImpl(args[0], args[1])
       if (name === 'views.refresh') return null
+      if (name === 'storage.get') return store.has(args[0]) ? store.get(args[0]) : null
+      if (name === 'storage.set') {
+        store.set(args[0], args[1])
+        return null
+      }
+      if (name === 'storage.delete') {
+        store.delete(args[0])
+        return null
+      }
       throw new Error(`unexpected call ${name}`)
     },
   }
@@ -414,4 +425,70 @@ test('trash 视图列出回收站条目', async () => {
   const listBlock = data.blocks.find((b) => b.type === 'list')
   assert.equal(listBlock.rows.length, 1)
   assert.equal(listBlock.rows[0].badges[0].text, '回收站')
+})
+
+
+test('overview-card 显示三层计数', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url) => {
+      if (url.endsWith('/version')) return json({ api_version: '1.4.1' })
+      return json({ banks: [{ bank_id: 'kettu-global', fact_count: 2 }, { bank_id: 'kettu-project-a', fact_count: 3 }] })
+    },
+  })
+  const data = await t.overviewCardData()
+  const stats = data.blocks.find((b) => b.type === 'stats')
+  assert.deepEqual(stats.items.map((x) => x.value), [2, 3, 0])
+  assert.equal(data.refreshSeconds, 60)
+})
+
+test('slot.search 跨 bank 返回可打开的结果', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async (url) => {
+      if (url.includes('/v1/default/banks?')) {
+        return json({ banks: [{ bank_id: 'kettu-global' }, { bank_id: 'kettu-project-a' }, { bank_id: 'other' }] })
+      }
+      if (url.includes('kettu-global/documents')) return json({ items: [activeDoc({ id: 'g1' })], total: 1 })
+      if (url.includes('kettu-project-a/documents')) {
+        return json({ items: [activeDoc({ id: 'p1', document_metadata: { kettu_title: '项目记忆' } })], total: 1 })
+      }
+      throw new Error(`unexpected ${url}`)
+    },
+  })
+  const rows = await t.slotSearch({ id: 'memory-search', query: '发布' })
+  assert.equal(rows.length, 2)
+  const project = rows.find((r) => r.open.params.bank === 'kettu-project-a')
+  assert.equal(project.title, '项目记忆')
+  assert.match(project.subtitle, /项目/)
+  assert.ok(project.id.length <= 128)
+})
+
+test('slot.run 把消息文本存为草稿并打开表单', async () => {
+  const mock = mockKettu({ settings: baseSettings(), fetchImpl: async () => json({}) })
+  const out = await t.slotRun({ id: 'save-to-memory', text: '  第一行标题\n正文内容  ' })
+  assert.match(out.open.view, /save-memory/)
+  const draftId = out.open.params.draft
+  const draft = mock.store.get(`draft:${draftId}`)
+  assert.equal(draft.title, '第一行标题')
+  assert.match(draft.body, /正文内容/)
+  const form = await t.saveMemoryData({ draft: draftId })
+  assert.equal(form.fields[0].value, '第一行标题')
+  assert.equal(form.submit.id, 'save-draft')
+})
+
+test('回收站分页按钮', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () =>
+      json({ items: Array.from({ length: 50 }, (_, i) => activeDoc({ id: `d${i}`, tags: ['kettu', 'kettu:trash'] })), total: 120 }),
+  })
+  const first = await t.trashData({}, {})
+  const firstButtons = first.blocks.filter((b) => b.type === 'buttons').pop().actions.map((a) => a.id)
+  assert.ok(firstButtons.includes('next'))
+  assert.ok(!firstButtons.includes('prev'))
+  const second = await t.trashData({ offset: '50' }, {})
+  const secondButtons = second.blocks.filter((b) => b.type === 'buttons').pop().actions.map((a) => a.id)
+  assert.ok(secondButtons.includes('prev'))
+  assert.ok(secondButtons.includes('next'))
 })

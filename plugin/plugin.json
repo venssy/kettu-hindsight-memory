@@ -135,6 +135,23 @@
             "zh-CN": "编辑记忆",
             "en": "Edit memory"
           }
+        },
+        {
+          "id": "overview-card",
+          "kind": "page",
+          "title": {
+            "zh-CN": "Hindsight 记忆",
+            "en": "Hindsight Memory"
+          },
+          "icon": "database"
+        },
+        {
+          "id": "save-memory",
+          "kind": "form",
+          "title": {
+            "zh-CN": "存入 Hindsight",
+            "en": "Save to Hindsight"
+          }
         }
       ],
       "slots": [
@@ -151,6 +168,46 @@
           },
           "icon": "./assets/sidebar-icon.svg",
           "view": "home"
+        },
+        {
+          "slot": "overview.card",
+          "id": "memory-overview",
+          "title": {
+            "zh-CN": "Hindsight 记忆",
+            "en": "Hindsight Memory"
+          },
+          "description": {
+            "zh-CN": "查看 Hindsight 连接状态与三层记忆数量。",
+            "en": "Hindsight health and per-layer counts."
+          },
+          "icon": "./assets/sidebar-icon.svg",
+          "view": "overview-card"
+        },
+        {
+          "slot": "search.source",
+          "id": "memory-search",
+          "title": {
+            "zh-CN": "Hindsight 记忆",
+            "en": "Hindsight Memory"
+          },
+          "description": {
+            "zh-CN": "在 Kettu 全局搜索中检索 Hindsight 记忆。",
+            "en": "Search Hindsight memories from Kettu Search."
+          },
+          "icon": "database"
+        },
+        {
+          "slot": "message.action",
+          "id": "save-to-memory",
+          "title": {
+            "zh-CN": "存入 Hindsight",
+            "en": "Save to Hindsight"
+          },
+          "description": {
+            "zh-CN": "把整条消息或划选文字存入 Hindsight。",
+            "en": "Save a message or selected text to Hindsight."
+          },
+          "icon": "./assets/sidebar-icon.svg"
         }
       ]
     }

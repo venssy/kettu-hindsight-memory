@@ -1,0 +1,39 @@
+{
+  "searchMs": 20,
+  "searchCount": 1,
+  "first": {
+    "title": "P3 搜索甲",
+    "open": {
+      "view": "memory-detail",
+      "params": {
+        "bank": "p3test-global",
+        "id": "kettu-my14pf9s-7hwnxz4z"
+      }
+    }
+  },
+  "overview": [
+    "heading",
+    "stats",
+    "buttons"
+  ],
+  "run": {
+    "open": {
+      "view": "save-memory",
+      "params": {
+        "draft": "kettu-my14pfjs-a8w17u58"
+      }
+    }
+  },
+  "formTitle": "从消息存入的标题",
+  "saveDraft": {
+    "open": {
+      "view": "memory-detail",
+      "params": {
+        "bank": "p3test-global",
+        "id": "kettu-my14pfjs-37mhfsqu"
+      }
+    }
+  },
+  "listCount": 3,
+  "afterCount": 0
+}

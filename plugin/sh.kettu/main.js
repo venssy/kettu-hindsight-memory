@@ -346,11 +346,14 @@ async function getStatus() {
   }
 }
 
+let contextCache = { bank: '', at: 0, data: null }
+
 /** @param {any} payload */
 async function getSessionContext(payload) {
   try {
     const prefix = await bankPrefix()
     const bank = scopeToBank(payload?.scope, prefix)
+    if (contextCache.bank === bank && Date.now() - contextCache.at < 5000) return contextCache.data
     const data = await hs(
       `/v1/default/banks/${encodeURIComponent(bank)}/documents?` +
         queryString([
@@ -378,7 +381,9 @@ async function getSessionContext(payload) {
         updatedAt: entry.updatedAt,
       })
     }
-    return { kind: 'entries', entries, total: entries.length }
+    const out = { kind: 'entries', entries, total: entries.length }
+    contextCache = { bank, at: Date.now(), data: out }
+    return out
   } catch {
     return { kind: 'entries', entries: [] }
   }
@@ -672,6 +677,164 @@ async function listTrashDocuments(bank, opts) {
 }
 
 // ---------------------------------------------------------------------------
+// 插槽：全局搜索、消息存入、总览卡
+// ---------------------------------------------------------------------------
+
+async function storageGet(key) {
+  try {
+    return await kettu.call('storage.get', key)
+  } catch {
+    return null
+  }
+}
+
+async function storageSet(key, value) {
+  try {
+    await kettu.call('storage.set', key, value)
+  } catch {
+    // storage 不可用时只影响草稿
+  }
+}
+
+async function storageDelete(key) {
+  try {
+    await kettu.call('storage.delete', key)
+  } catch {
+    // ignore
+  }
+}
+
+/** @param {string} bank @param {string} prefix */
+function layerOfBank(bank, prefix) {
+  if (bank === `${prefix}-global`) return '全局'
+  if (bank.startsWith(`${prefix}-project-`)) return '项目'
+  if (bank.startsWith(`${prefix}-bot-`)) return 'Bot'
+  return '记忆'
+}
+
+function shortRef(bank, id) {
+  return `${hash8(bank + '\0' + id)}${hash8(id + '\0' + bank)}`
+}
+
+/** 全局搜索：对所有本插件 bank 做子串检索，合并后按更新时间倒序。 */
+async function searchAcrossBanks(query) {
+  const prefix = await bankPrefix()
+  const banksData = await hs(`/v1/default/banks?${queryString([['limit', 100]])}`, {
+    timeoutMs: TIMEOUT_STATUS,
+  })
+  const banks = (Array.isArray(banksData?.banks) ? banksData.banks : [])
+    .map((bank) => bank?.bank_id)
+    .filter((id) => typeof id === 'string' && isOwnBank(id, prefix))
+  const rows = await Promise.all(
+    banks.map(async (bank) => {
+      try {
+        const data = await hs(
+          `/v1/default/banks/${encodeURIComponent(bank)}/documents?` +
+            queryString([
+              ['tags', ACTIVE_TAG],
+              ['tags_match', 'all_strict'],
+              ['q', query],
+              ['time_field', 'updated_at'],
+              ['limit', 5],
+            ]),
+          { timeoutMs: 2000 },
+        )
+        return (Array.isArray(data?.items) ? data.items : [])
+          .filter(isActiveDoc)
+          .map((doc) => ({ bank, doc }))
+      } catch {
+        return []
+      }
+    }),
+  )
+  return rows
+    .flat()
+    .sort((a, b) => isoToMs(b.doc.updated_at) - isoToMs(a.doc.updated_at))
+    .slice(0, 20)
+}
+
+async function slotSearch(request) {
+  if (request?.id !== 'memory-search') return undefined
+  const query = typeof request.query === 'string' ? request.query.trim().slice(0, 200) : ''
+  if (query === '') return []
+  const prefix = await bankPrefix()
+  const found = await searchAcrossBanks(query)
+  return found.map(({ bank, doc }) => {
+    const entry = docToEntry(doc, false)
+    return {
+      id: shortRef(bank, entry.id),
+      title: entry.title,
+      subtitle: clip(`[${layerOfBank(bank, prefix)}] ${entry.description}`, 300),
+      icon: 'file',
+      open: { view: 'memory-detail', params: { bank, id: entry.id } },
+    }
+  })
+}
+
+function draftFromText(text) {
+  const body = clip(text, MAX_BODY)
+  return {
+    title: clip(firstLine(text) || '消息存入', MAX_TITLE),
+    description: clip(text.replace(/\s+/g, ' '), MAX_DESC),
+    body,
+  }
+}
+
+async function slotRun(request) {
+  if (!request || request.id !== 'save-to-memory') return undefined
+  const text = typeof request.text === 'string' ? request.text.trim() : ''
+  if (text === '') return { error: '没有可保存的文字内容' }
+  const id = newId()
+  const draft = draftFromText(text)
+  await storageSet(`draft:${id}`, draft)
+  return { open: { view: 'save-memory', params: { draft: id } } }
+}
+
+/** @param {any} params */
+async function saveMemoryData(params) {
+  const draftId = clip(params?.draft, 64)
+  const draft = (draftId !== '' && (await storageGet(`draft:${draftId}`))) || {}
+  return {
+    fields: [
+      { type: 'text', key: 'title', label: '标题', value: clip(draft.title, MAX_TITLE), required: true, maxLength: MAX_TITLE },
+      { type: 'text', key: 'description', label: '描述', value: clip(draft.description, MAX_DESC), maxLength: MAX_DESC },
+      { type: 'text', key: 'body', label: '正文', value: clip(draft.body, MAX_BODY), required: true, maxLength: MAX_BODY, lines: 12 },
+    ],
+    submit: { id: 'save-draft', label: '保存', primary: true },
+    actions: [{ id: 'cancel', label: '取消', open: { view: 'home' } }],
+  }
+}
+
+async function overviewCardData() {
+  const status = await getStatus()
+  const counts = status.counts || { global: 0, project: 0, bot: 0 }
+  /** @type {any[]} */
+  const blocks = [
+    {
+      type: 'heading',
+      level: 1,
+      text: 'Hindsight 记忆',
+      description: status.summary || '',
+      icon: 'database',
+    },
+  ]
+  if (!status.healthy) {
+    blocks.push({ type: 'notice', tone: 'danger', title: 'Hindsight 未连接', text: status.summary || '检查插件设置' })
+  } else {
+    blocks.push({
+      type: 'stats',
+      items: [
+        { label: '全局', value: counts.global || 0, icon: 'database' },
+        { label: '项目', value: counts.project || 0, icon: 'folder' },
+        { label: 'Bot', value: counts.bot || 0, icon: 'bot' },
+      ],
+    })
+  }
+  blocks.push({ type: 'buttons', actions: [{ id: 'open-home', label: '打开记忆', icon: 'database', open: { view: 'home' } }] })
+  return { blocks, refreshSeconds: 60 }
+}
+
+// ---------------------------------------------------------------------------
 // 视图
 // ---------------------------------------------------------------------------
 
@@ -857,13 +1020,16 @@ async function trashData(params, context) {
   const prefix = await bankPrefix()
   const scope = viewScope(context)
   const bank = scopeToBank(scope, prefix)
+  const offset = Number.isSafeInteger(Number(params?.offset)) && Number(params.offset) > 0 ? Number(params.offset) : 0
   /** @type {any[]} */
   let rows = []
   let error = ''
   let total = 0
+  let hasMore = false
   try {
-    const result = await listTrashDocuments(bank, { limit: 50, offset: 0 })
+    const result = await listTrashDocuments(bank, { limit: 50, offset })
     total = result.total
+    hasMore = result.hasMore
     rows = result.items.map((doc) => {
       const entry = docToEntry(doc, false)
       return {
@@ -909,7 +1075,15 @@ async function trashData(params, context) {
   else if (error === '') {
     blocks.push({ type: 'empty', title: '回收站是空的', description: '删除的记忆会先放到这里，可恢复或永久清除。' })
   }
-  blocks.push({ type: 'buttons', actions: [{ id: 'refresh', label: '刷新', icon: 'refresh' }] })
+  /** @type {any[]} */
+  const actions = [{ id: 'refresh', label: '刷新', icon: 'refresh' }]
+  if (offset > 0) {
+    actions.push({ id: 'prev', label: '上一页', icon: 'chevron-left', open: { view: 'trash', params: { offset: Math.max(0, offset - 50) } } })
+  }
+  if (hasMore) {
+    actions.push({ id: 'next', label: '下一页', icon: 'chevron-right', open: { view: 'trash', params: { offset: offset + 50 } } })
+  }
+  blocks.push({ type: 'buttons', actions })
   return { blocks, scope: [clip(scopeLabel(scope), 80)] }
 }
 
@@ -964,9 +1138,14 @@ kettu.on('view.data', async ({ view, params, context }) => {
   if (view === 'home') return homeData(params, context)
   if (view === 'trash') return trashData(params, context)
   if (view === 'memory-edit') return editData(params)
+  if (view === 'save-memory') return saveMemoryData(params)
+  if (view === 'overview-card') return overviewCardData()
   if (view === 'memory-detail') return detailData(params)
   return undefined
 })
+
+kettu.on('slot.search', slotSearch)
+kettu.on('slot.run', slotRun)
 
 function formText(values, key) {
   const value = values?.[key]
@@ -989,6 +1168,26 @@ kettu.on('view.action', async ({ action, values, params, context, row }) => {
       return { open: { view: 'memory-edit', params: { bank } } }
     }
     if (action === 'cancel') return { open: { view: 'home' } }
+    if (action === 'save-draft') {
+      const scope = viewScope(context)
+      const prefix = await bankPrefix()
+      const bank = scopeToBank(scope, prefix)
+      const draft = {
+        title: formText(values, 'title'),
+        description: formText(values, 'description'),
+        body: formText(values, 'body'),
+      }
+      const result = await createEntry({
+        scope,
+        bank,
+        draft,
+        source: { agentId: null, sessionId: context?.session?.id || null },
+      })
+      if (!result.ok) return { error: result.message }
+      if (params?.draft) await storageDelete(`draft:${clip(params.draft, 64)}`)
+      await kettu.call('views.refresh')
+      return { open: { view: 'memory-detail', params: { bank, id: result.entry.id } } }
+    }
     if (action === 'save') {
       const scope = viewScope(context)
       const bank = await bankForPayload(params)
@@ -1073,5 +1272,9 @@ module.exports = {
     detailData,
     trashData,
     editData,
+    saveMemoryData,
+    overviewCardData,
+    slotSearch,
+    slotRun,
   },
 }
