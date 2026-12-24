@@ -314,7 +314,7 @@
 | AC-P3-02 | 侧边栏/总览卡/全局搜索/消息存入可用 | **通过**：总览与搜索实机；消息存入集成；见 [evidence/p3/kettu-ui.md](evidence/p3/kettu-ui.md) |
 | AC-P3-03 | 回收站页：列表、恢复、二次确认永久清除 | **通过**：P2 UI + 50 条分页单测 |
 | AC-P4-01 | 文档、打包、升级/回滚步骤可复跑 | **通过**：README/CHANGELOG；GitHub 更新演练 |
-| AC-P4-02 | 在现有 Kettu 容器完成端到端验收 | **通过**：P1–P3 UI + P4 更新；默认提供方切换 |
+| AC-P4-02 | 在现有 Kettu 容器完成端到端验收 | **通过**：P1–P3 UI + P4 更新；见 [evidence/p4/default-provider.md](evidence/p4/default-provider.md) |
 | AC-P4-03 | 测试 bank 清理，现有 bank 计数不变 | **部分**：现有计数不变；测试 bank 待 OP-12 授权 |
 
 P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1 首项，见 spike-report §7）。
