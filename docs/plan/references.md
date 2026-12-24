@@ -79,7 +79,7 @@ Kettu 共享目录：宿主机 `/config/ai/kettu/root` ↔ 容器 `/root`，可�
 
 Kettu 升级：在容器内就地替换（不重建容器）。安装器 `curl -fsSL https://kettu.sh/install | sh -s -- --no-service` 解压到 `~/.local/share/kettu/versions/<版本>`、切换到 `~/.local/bin/kettu` 并保留上一版；随后重启 s6 服务。备份与回滚步骤见 development-plan §5.1。2026-12-24 已从 0.1.97 升级到 **0.1.101**，旧版目录保留。
 
-Hindsight 测试数据：`kettu-test-p0`（33 文档）由 P0 创建；现有 `codeg-source`、`ops` 等未修改。实测结论见 [spike-report.md](spike-report.md)。
+Hindsight 测试数据：`kettu-test-p0`（P0，33 文档）、`p1test-global`（P1 演示，3 文档）；现有 `codeg-source`、`ops` 等未修改。实测结论见 [spike-report.md](spike-report.md) 与 `evidence/p1/real-integration.json`。
 
 数据卫生：现有 `codeg-source`、`ops` 等 bank 有生产数据；测试只用 `kettu-test-*`，写操作前后对比，清理需授权。
 

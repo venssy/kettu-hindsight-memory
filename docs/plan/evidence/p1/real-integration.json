@@ -1,0 +1,51 @@
+{
+  "list": {
+    "count": 3,
+    "ids": [
+      "p1-demo-style",
+      "p1-demo-project",
+      "p1-demo-release"
+    ],
+    "mode": "keyword",
+    "total": 3
+  },
+  "search": {
+    "count": 3,
+    "ids": [
+      "p1-demo-release",
+      "p1-demo-project",
+      "p1-demo-style"
+    ],
+    "mode": "semantic"
+  },
+  "get": {
+    "id": "p1-demo-style",
+    "title": "偏好",
+    "bodyLen": 19
+  },
+  "ctx": {
+    "count": 3,
+    "first": "偏好"
+  },
+  "home": {
+    "blocks": [
+      "heading",
+      "form",
+      "list",
+      "buttons"
+    ],
+    "rows": 3,
+    "scope": [
+      "全局"
+    ]
+  },
+  "status": {
+    "healthy": true,
+    "summary": "Hindsight 1.4.1 · 3 个记忆单元",
+    "counts": {
+      "global": 3,
+      "project": 0,
+      "bot": 0
+    }
+  }
+}
