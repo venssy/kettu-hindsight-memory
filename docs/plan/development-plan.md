@@ -1,9 +1,9 @@
 # kettu-hindsight Memory · 开发计划
 
 - 任务：KHM-PLAN-001
-- 版本：0.3（2026-12-24）
-- 状态：规划，未开工；P0 使用现有 Docker 实例
-- 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器 0.1.97（待就地升级）
+- 版本：0.4（2026-12-24）
+- 状态：P0 已完成（见 [spike-report.md](spike-report.md)）；P1 待开
+- 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器已升级到 0.1.101
 - 事实与假设分开标注；带 `OP-*` 的问题关闭前不进入实现（G0）。
 
 ## 1. 目标与非目标
@@ -57,6 +57,9 @@
 - 排序：`GET .../documents?time_field=updated_at&limit=3` 实测按 `updated_at` 倒序（2026-12-23，bank `ops`）。
 - 正文：`GET .../documents/{id}` 实测返回 `original_text`，长度与列表 `text_length` 一致；`document_metadata` 为对象。
 - retain 时 `document_id` 由调用方指定；同 id 再 retain，`update_mode=replace` 删除旧数据并重新处理 → 作为「更新」路径。
+- 写入时延（P0 实测）：默认 `concise` 同步 16,583 ms；`verbatim` 123 s；**`chunks` 167.5 ms median（30 次，153–230 ms）**；`async:true` 41 ms 返回但文档约 84 s 才可读。**Kettu 写入采用 bank 级 `retain_extraction_mode='chunks'`。**
+- 读取时延（33 文档）：列表 3–6 ms；单文档 4–8 ms；recall（low budget）1,467 ms。
+- 回收：批量失效 15 ms；打标 5 ms；恢复 159 ms（1 unit）；删除 9–11 ms。
 - 检索：`POST .../memories/recall`（语义+关键词+图+时间；支持 `tags`/`tags_match`）、`POST .../reflect`。
 - 状态：`GET /health`（实测 200）、`GET /version`、`GET .../stats`；1.4.1 features：`observations=true`、`sessions=true`、`store_document_text=true`、`knowledge_banks=true`、`bank_config_api=true`、`audit_log=false`。
 - retain 依赖 LLM 抽取（实例：`auto/deepseek-v4.1-flash`，Embedding `auto/bge-m3`，Reranker `group/bge-reranker-v2-m3`，经内网网关）。
@@ -66,22 +69,23 @@
 
 ### 2.3 Kettu 侧
 
-- 容器 `kettu`：当前运行 **0.1.97**，共用 `/config/ai/kettu/root`，Web 入口经 caddy 反代到容器 `8798`。
-- 目标最低版本 **0.1.98**（`memoryBackend` 与原生槽位）；**0.1.97 不满足**。用户已授权**在容器内就地更新替换**，步骤见 §5.1（OP-11 关闭）。
+- 容器 `kettu`：已从 0.1.97 **就地升级到 0.1.101**，共用 `/config/ai/kettu/root`，Web 入口经 caddy 反代到容器 `8798`；升级与回滚见 §5.1，备份在宿主机 `/root/kettu-upgrade-backup-20261224-p0`。
+- 最小版本 **0.1.98**（`memoryBackend` 与原生槽位）；0.1.101 满足。
 - 7 个 hook：`memory.getStatus`（5,000 ms）、`memory.getSessionContext`（1,500 ms，fail-open）、`list/get/create/update/delete`。
+- 源码核对（0.1.101）：`create/update/delete/list/get` 无硬墙钟（`wallTimeoutOf` 返回 null）；`memory.list` 最多 100 条；session context 最多 200 条 / 32,000 字。
 - 条目约束：id `/^[A-Za-z0-9._:/-]{1,128}$/`；title ≤ 80；description ≤ 200；body ≤ 8,000；时间戳为毫秒整数。
 - 错误码：`needs_setup/auth_failed/rate_limited/quota_exceeded/duplicate/not_found/read_only/timeout/invalid_response/invalid_params/failed`。
 - `network.fetch` 单响应 ≤ 256 KB；插件沙盒只能访问用户保存过的地址。设置项 `secret` 存系统钥匙串。
-- `memory.create/update/delete` 的宿主截止时间未在类型中注明 → 必须实测（OP-3）。
+- `memory.create/update/delete` 无宿主墙钟；UI 仍等待同步结果（OP-3 已实测关闭）。
 
 ### 2.4 假设（P0 验证后转为事实或推翻）
 
 | ID | 假设 | 推翻条件 |
 | --- | --- | --- |
-| A-3 | 同步 retain 一条 ≤ 8,000 字 p95 ≤ 8 s | P0 实测更慢 |
-| A-5 | `tags_match=all_strict` 能稳定排除回收站文档与未打标文档 | P0 用测试 bank 验证 |
-| A-6 | 单文档的 memory unit 枚举与批量失效成本可接受；恢复逐条 PATCH 在预算内 | 单文档 unit 过多或恢复超时 |
-| A-7 | 现有 Hindsight 未启用鉴权（env 未设 API key），插件可直连 | P0 从 Kettu 容器路径实测 401 |
+| A-3 | 写入 ≤ 8 s（**已改为 chunks 模式，实测 167 ms**） | 已验证 |
+| A-5 | `tags_match=all_strict` 能稳定排除回收站文档与未打标文档 | 已验证 |
+| A-6 | 单文档 unit 枚举与批量失效成本可接受；恢复逐条 PATCH 在预算内（1 unit 159 ms） | 大文档/多 unit 待 P1 mock |
+| A-7 | 现有 Hindsight 未启用鉴权，插件可直连 | 已验证（容器网络路径无 401） |
 
 ## 3. 架构决策
 
@@ -97,15 +101,15 @@
 
 ### 门禁（P0 结束判定）
 
-| 门 | 条件 | 失败动作 |
+| 门 | 条件 | P0 结果 |
 | --- | --- | --- |
-| PG-1 | 同步 retain + GET document 往返，正文逐字一致，p95 ≤ 8 s | 异步 retain + 乐观条目；仍超宿主截止 → 转 B |
-| PG-2 | 同 `document_id` + `update_mode=replace` 更新成功、id 不变、正文更新 | 转 B |
-| PG-3 | `GET /documents?time_field=updated_at&limit=20` 最近条目 p95 ≤ 2 s（排序已验证，压测延迟） | 用 `time_field`/索引参数修正；否则 B |
-| PG-4 | 最近 8 条文档映射上下文 ≤ 1,200 ms（无 LLM） | 5 s 插件内缓存；仍不达标 → B |
-| PG-5 | `GET /version`、`original_text` 可用 | 无正文 → B |
-| PG-6 | 回收：批量失效 + 打标后不进入 recall/列表；恢复后重新进入；永久清除后 404 | 标签/失效语义不成立 → B 或仅标签回收（需评审） |
-| PG-7 | 按 §5.1 就地升级到 ≥0.1.98，并能从共享目录加载文件夹插件 | 升级失败 → 按 §5.1 回滚 0.1.97，暂停 P1 |
+| PG-1 | 同步 retain + GET document 往返，正文逐字一致，p95 ≤ 8 s | **通过**：chunks 167 ms median；concise 16.6 s 不采用 |
+| PG-2 | 同 `document_id` + `update_mode=replace` 更新成功、id 不变、正文更新 | **通过**：172 ms |
+| PG-3 | `GET /documents?time_field=updated_at&limit=20` 最近条目 p95 ≤ 2 s | **通过**：6 ms（33 文档） |
+| PG-4 | 最近 8 条文档映射上下文 ≤ 1,200 ms（无 LLM） | **通过**：3–4 ms |
+| PG-5 | `GET /version`、`original_text` 可用 | **通过** |
+| PG-6 | 回收：批量失效 + 打标后不进入 recall/列表；恢复后重新进入；永久清除后 404 | **通过** |
+| PG-7 | 按 §5.1 就地升级到 ≥0.1.98，并能从共享目录加载文件夹插件 | **部分通过**：已升级 0.1.101；插件加载在 P1 首项验证 |
 
 ## 4. 契约与映射
 
@@ -119,7 +123,8 @@
 
 - `slug`：小写、非 `[a-z0-9-]` 折叠为 `-`、截 24 字符；空则 `x`。
 - bank 名称写可读 project/bot 名；不把路径、密钥写入。
-- 首次写入前 `PUT /banks/{id}` 幂等创建（OP-7 确认）。
+- 首次写入前 `PUT /banks/{id}` 幂等创建，并 `PATCH /banks/{id}/config` 写入 `retain_extraction_mode='chunks'`（OP-7 确认自动建 bank）。
+- 已存在的 bank：读取 config；若为 `concise` 则提示写入较慢（实测 16.6 s），不擅自改用户配置。
 - 测试统一使用 `${prefix}-test-*`，禁止写 `codeg-source`、`ops` 等现有 bank。
 
 ### 4.2 条目 ↔ document
@@ -147,8 +152,8 @@
 | `list`（无 query） | 同上分页 | `hasMore = offset+len < total` |
 | `list`（有 query） | `POST /memories/recall`（`budget=low`, `max_tokens≈2048`, active tags）→ 按 `document_id` 去重 → 最多 10 个 `GET /documents/{id}` | `mode='semantic'`；失败回退 `GET /documents?q=`（`mode='keyword'`） |
 | `get` | `GET /documents/{id}` | 回收站内返回 `null` |
-| `create` | 生成 id → `POST /memories`（`async:false`、`document_id`、`metadata`、active tags、`update_mode:replace`）→ `GET` | 同 id 重试安全 |
-| `update` | 同 id `POST /memories` + `replace` → `GET` | 保留原 tags；不做只改元数据的 PATCH |
+| `create` | 生成 id → `POST /memories`（`async:false`、`document_id`、`metadata`、active tags、`update_mode:replace`）→ `GET` | 同 id 重试安全；依赖 bank 的 `chunks` 配置保证 ~200 ms |
+| `update` | 同 id `POST /memories` + `replace` → `GET` | 保留原 tags；不做只改元数据的 PATCH；172 ms |
 | `delete` | 移入回收站（§4.6） | 不直接 DELETE document |
 
 - 写入 `timestamp` = 当前时间；`metadata` 只放字符串。
@@ -178,9 +183,9 @@
 | getStatus | 4,000 ms（宿主 5,000） |
 | getSessionContext | 1,200 ms（宿主 1,500） |
 | list / get | 4,000 ms |
-| create / update | 默认 15,000 ms；按 OP-3 实测调整 |
+| create / update | 5,000 ms（实测 ~200 ms；兜底 5 s） |
 | delete（含批量失效与打标） | 10,000 ms |
-| recall（list query） | 3,500 ms |
+| recall（list query） | 3,500 ms（实测 1,467 ms @ 33 文档） |
 | 状态缓存 | 30 s；设置变更时失效 |
 
 ### 4.6 回收站（v1 必做）
@@ -228,8 +233,8 @@
 
 | 阶段 | 内容 | 产物 | 验收 | 估算 |
 | --- | --- | --- | --- | --- |
-| **P0 验证** | 用现有 `hindsight` / `kettu` 容器跑 PG-1…PG-7；按 §5.1 就地升级 Kettu；不新建实例 | `docs/plan/spike-report.md`（命令、数字、结论） | AC-P0-01…04 | 2 |
-| **P1 只读** | 插件骨架、manifest、settings、纯函数映射、status/list/get、侧边栏列表/搜索/详情 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
+| **P0 验证** | **已完成**：现有容器跑 PG-1…PG-7；Kettu 0.1.97 → 0.1.101；Hindsight 1.4.1 | `docs/plan/spike-report.md` | AC-P0-01…04 | 2 |
+| **P1 只读** | Kettu Web 安装最小插件验证文件夹加载；插件骨架、manifest、settings、纯函数映射、status/list/get、侧边栏列表/搜索/详情 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
 | **P2 写入 + 回收站** | create/update/delete（入回收站）、恢复/永久清除的后端与视图动作、错误映射、幂等 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | 完整侧边栏（含回收站页）、overview.card、search.source、message.action、getSessionContext | 同上 | AC-P3-01…03 | 3 |
 | **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
@@ -237,7 +242,7 @@
 
 ### 5.1 Kettu 容器内就地升级
 
-已授权在 `kettu` 容器内直接替换，不重建容器、不改镜像。安装器会把新版本解压到 `~/.local/share/kettu/versions/<版本>`，保留上一版并切换 `~/.local/bin/kettu` 软链。
+已执行：0.1.97 → **0.1.101**（2026-12-24），Web 200、设置与状态保留；旧版目录保留可回滚。安装器会把新版本解压到 `~/.local/share/kettu/versions/<版本>`，保留上一版并切换 `~/.local/bin/kettu` 软链。以下为复跑步骤。
 
 1. **备份与记录**（宿主执行，目录按现有运维约定）：
    - `docker inspect kettu` 输出入库到 `docs/plan/backup/`（不含密钥）。
@@ -260,9 +265,9 @@
    若新版本改写了数据导致旧版不可用，停服务并还原第 1 步备份。
 6. **记录**：实际版本号、命令、耗时、异常写入 spike-report；升级前 `kettu status` 的 pid/版本一并保留。
 
-### P0 任务清单（使用现有环境）
+### P0 任务清单（已完成，保留作复跑）
 
-1. 记录现有实例：`hindsight` 1.4.1（API `hindsight:8888`，UI 9999）、`hindsight_db`、`kettu` 0.1.97（`8798`）。不新建容器。
+1. 记录现有实例：`hindsight` 1.4.1（API `hindsight:8888`，UI 9999）、`hindsight_db`、`kettu` 0.1.101（`8798`）。未新建容器。
 2. 在 Kettu 容器网络路径内验证 API 可达与鉴权（A-7）；记录 `/version` features 与 1.4.1 的新增接口。
 3. 按 §5.1 升级 Kettu 到 ≥0.1.98，验证文件夹插件加载；失败按 §5.1 回滚并标记 BLOCKED。
 4. 建 `kettu-test-*` bank，造 100 / 1,000 条文档；验证排序、分页（offset/cursor）、tags 过滤。
@@ -283,7 +288,7 @@
 
 ### 真实环境
 
-- Hindsight：现有 `hindsight` 1.4.1 + `kettu-test-*` bank；100/1,000 文档；断网、401、429、慢 LLM。
+- Hindsight：现有 `hindsight` 1.4.1 + `kettu-test-*` bank；P0 已用 33 文档，P1 可扩到 100+；断网、401、429、慢 LLM。
 - Kettu：按 §5.1 就地升级到 ≥0.1.98；从共享 `/config/ai/kettu/root` 安装文件夹插件；Web 入口实测。
 - 浏览器：侧边栏关键断点、回收站恢复/清除、控制台无报错；优先使用 browser-use CDP。
 - 数据卫生：不读写 `codeg-source`、`ops` 等现有 bank；测试后清理 `kettu-test-*`（需确认）。
@@ -296,7 +301,7 @@
 | AC-P0-01 | spike-report 覆盖 PG-1…PG-7，含命令与数字 | 文档评审 |
 | AC-P0-02 | 架构结论（A/B）与理由落盘 | 同上 |
 | AC-P0-03 | 全程使用现有容器，未触碰现有 bank | 命令记录 + bank 列表前后对比 |
-| AC-P0-04 | Kettu 就地升级到 ≥0.1.98，回滚路径可用 | `kettu status` + 升级/回滚记录 |
+| AC-P0-04 | Kettu 就地升级到 ≥0.1.98，回滚路径可用 | 已升级 0.1.101；回滚目录保留 |
 | AC-P1-01 | 插件在 ≥0.1.98 加载，设置保存，status healthy | 实机截图/日志 |
 | AC-P1-02 | 三层 list/get 隔离，无跨 bank 泄漏 | 集成测试 + 手工 |
 | AC-P1-03 | query 语义检索、去重、`mode` 正确；失败回退关键字 | 测试 + 真实服务 |
@@ -311,12 +316,14 @@
 | AC-P4-02 | 在现有 Kettu 容器完成端到端验收 | 录屏/截图 + 日志 |
 | AC-P4-03 | 测试 bank 清理，现有 bank 计数不变 | 前后对比 |
 
+P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1 首项，见 spike-report §7）。
+
 ## 7. 风险
 
 | ID | 风险 | 影响 | 缓解 | 触发信号 |
 | --- | --- | --- | --- | --- |
-| R-1 | retain 依赖 LLM，写入慢/费用高 | create 超时、成本失控 | P0 实测；必要时异步 + 乐观条目；B 方案 | p95 > 8 s |
-| R-2 | 宿主 create/update 截止短于 retain | 写入失败 | P0 实测；异步；转 B | 宿主超时日志 |
+| R-1 | chunks 模式牺牲事实抽取/observation | Hindsight 对 Kettu 写入理解有限 | 默认 chunks 保写入；高级用户可切 concise（~16 s）；P5 后台重抽取 | 用户要实体/反思 |
+| R-2 | 宿主 create/update 截止短于 retain | 写入失败 | 已实测无墙钟；chunks ~200 ms | — |
 | R-3 | 文档列表无正文，列表/搜索 N+1 | 延迟、256 KB 限制 | 列表不带 body；搜索最多取 10；超限降级 | 响应超限 |
 | R-4 | 永久清除不可逆 | 误删 | 二次确认；回收站兜底；P5 备份 | 用户反馈 |
 | R-5 | bank 膨胀/命名碰撞 | 串数据 | slug+hash；禁止跨 bank；测试前缀 | 同名项目 |
@@ -324,7 +331,7 @@
 | R-7 | 许可证/归属不清 | 合规风险 | 不复制上游代码；注明 MIT/Apache | 审查 |
 | R-8 | 作用域泄漏 | 隐私事故 | 只按 bank 隔离；回收用 tags+state | 跨 scope 查询 |
 | R-9 | 256 KB/超时 | 截断/失败 | body ≤ 8,000；分页；可读错误 | 大响应 |
-| R-10 | 容器内升级 Kettu 中断/数据迁移异常 | 宿主不可用 | 按 §5.1 备份并保留旧版本；失败回滚；窗口内操作 | 启动失败/设置丢失 |
+| R-10 | 后续 Kettu 升级中断/数据迁移异常 | 宿主不可用 | §5.1 已演练 0.1.97→0.1.101；备份保留；失败回滚 | 启动失败/设置丢失 |
 | R-11 | 共享实例数据污染 | 生产记忆被改 | 只用 `kettu-test-*`；写操作前后对比；不自动清理 | 现有 bank 计数变化 |
 | R-12 | 批量失效部分失败/恢复逐条超时 | 内容仍被召回或恢复不完整 | 分批 + 回滚 + 返回 failed；重试；记录数量 | 部分失效失败 |
 | R-13 | 其他客户端看到回收文档 | 困惑/隐私 | README 说明；unit 已失效；后续可加过滤约定 | 用户反馈 |
@@ -333,21 +340,21 @@
 
 | ID | 问题 | 需要谁决定 | 状态/关闭条件 |
 | --- | --- | --- | --- |
-| OP-1 | 自建 Hindsight 鉴权（无鉴权 / Bearer / 反代） | 用户 + P0 | 待 P0 从 Kettu 路径实测；当前 env 未见 API key |
-| OP-2 | retain 用哪个 LLM、成本与延迟预算 | 用户 | 现有实例已配 deepseek-v4.1-flash；P0 记录费用/延迟 |
-| OP-3 | Kettu 对 create/update/list 的实际等待上限 | P0 实测 | 记录数字；超时预算定稿 |
+| OP-1 | 自建 Hindsight 鉴权（无鉴权 / Bearer / 反代） | 用户 + P0 | **已关闭：容器网络路径实测无鉴权**；远程部署仍需反代 |
+| OP-2 | retain 用哪个 LLM、成本与延迟预算 | 用户 | chunks 模式写入不依赖 LLM；concise 成本未计，P5 再评估 |
+| OP-3 | Kettu 对 create/update/list 的实际等待上限 | P0 实测 | **已关闭**：status 5 s、session 1.5 s、其余无墙钟 |
 | OP-4 | bank 策略：每 project 一个 bank vs 单 bank + tags | 架构 + 用户 | 待确认；默认每 project 一个 bank |
 | OP-5 | 是否接受 v1 硬删、无回收站 | 用户 | **已关闭：要求回收站** |
-| OP-6 | retain 抽取失败/异步时的 create 语义 | P0 + 架构 | 定义返回与重试策略 |
+| OP-6 | retain 抽取失败/异步时的 create 语义 | P0 + 架构 | **已关闭**：同步 + chunks；async 因 84 s 不可读而弃用 |
 | OP-7 | 是否允许插件自动创建 bank | 用户 | 待确认；建议允许并幂等 |
 | OP-8 | v1 是否包含侧边栏 | 用户 | **已关闭：包含** |
 | OP-9 | 项目许可证 | 用户 | 待定 |
-| OP-10 | 最低支持的 Hindsight 版本 | P0 | 暂定 **1.4.1**（现网已升级）；写入 README 与 `getStatus` 检查 |
+| OP-10 | 最低支持的 Hindsight 版本 | P0 | **已关闭：1.4.1**；写入 README 与 `getStatus` 检查 |
 | OP-11 | Kettu 容器升级到 ≥0.1.98 的授权、窗口与回滚 | 用户 | **已关闭：授权就地替换**；步骤与回滚见 §5.1 |
-| OP-12 | 测试 bank 的创建与清理授权 | 用户 | 明确可删 `kettu-test-*` |
+| OP-12 | 测试 bank 的创建与清理授权 | 用户 | 已建 `kettu-test-p0`（33 文档）；删除待授权 |
 | OP-13 | 回收站保留期与自动清理 | 用户 | 默认不自动清空 |
 
-**G0 结论**：OP-1、OP-2、OP-3、OP-4、OP-6、OP-12 未关闭前，不进入 P1 实现；P0 探针可在测试 bank 内进行。
+**G0 结论**：P0 已关闭 OP-1/3/6/10/11；剩余 OP-2（成本）、OP-4（bank 策略）、OP-7（自动建 bank）、OP-9（许可证）、OP-12（测试 bank 清理）、OP-13（回收站保留）不阻塞 P1 只读实现，但 OP-4/OP-7 需在 P2 写路径前定稿。
 
 ## 9. 仓库与流程
 
@@ -360,7 +367,7 @@
 
 ## 10. 下一步
 
-1. 用户确认 §1 目标、§3 方案 A，以及 OP-7/OP-9/OP-12/OP-13。
-2. 按 §5.1 在容器内升级 Kettu（已授权），记录版本与回滚点。
-3. 在现有 `hindsight` 1.4.1 上用 `kettu-test-*` bank 执行 P0，产出 spike-report。
-4. 按 P0 结论更新本计划（版本 0.4），再开 P1。
+1. 进入 P1：在 Kettu Web 安装一个最小文件夹插件，验证 0.1.101 的插件 API 1 与 `memoryBackend` 加载。
+2. 实现只读插件（status/list/get + 侧边栏列表/搜索/详情），使用 `kettu-test-p0` 与新建测试 scope。
+3. 用户确认 OP-4（bank 策略）与 OP-7（自动建 bank），P2 写入前定稿。
+4. 决定 `kettu-test-p0` 是否删除（OP-12）；保留则继续用于 P1。

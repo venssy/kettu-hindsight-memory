@@ -68,14 +68,16 @@
 | --- | --- | --- | --- |
 | `hindsight` | 1.4.1（MIT） | `hindsight:8888` API，9999 UI（经 caddy） | Hindsight 被测服务 |
 | `hindsight_db` | pgvector/pgvector:pg16 | 与 `hindsight` 同网络 | 数据库；不直接改 |
-| `kettu` | 0.1.97（需升级到 ≥0.1.98） | Web 8798（经 caddy） | Kettu 宿主与插件测试 |
+| `kettu` | 0.1.101（P0 已从 0.1.97 就地升级） | Web 8798（经 caddy） | Kettu 宿主与插件测试 |
 | `caddy` | — | 反代 | 入口域名由 Codeg 配置提供，不写入仓库 |
 
 Hindsight 配置要点（不含密钥）：LLM `auto/deepseek-v4.1-flash`、Embedding `auto/bge-m3`、Reranker `group/bge-reranker-v2-m3`；`ENABLE_OBSERVATIONS=true`、`ENABLE_AUTO_CONSOLIDATION=false`、`CONSOLIDATION_RECONCILE_INTERVAL_SECONDS=3600`（整理按小时级/主动触发，不随每回合）。数据库连接串含凭据，不记录。
 
 Kettu 共享目录：宿主机 `/config/ai/kettu/root` ↔ 容器 `/root`，可从该路径安装文件夹插件。
 
-Kettu 升级：用户在容器内就地替换（不重建容器）。安装器 `curl -fsSL https://kettu.sh/install | sh -s -- --no-service` 解压到 `~/.local/share/kettu/versions/<版本>`、切换到 `~/.local/bin/kettu` 并保留上一版；随后重启 s6 服务。备份与回滚步骤见 development-plan §5.1。当前 0.1.97，目标 ≥0.1.98。
+Kettu 升级：在容器内就地替换（不重建容器）。安装器 `curl -fsSL https://kettu.sh/install | sh -s -- --no-service` 解压到 `~/.local/share/kettu/versions/<版本>`、切换到 `~/.local/bin/kettu` 并保留上一版；随后重启 s6 服务。备份与回滚步骤见 development-plan §5.1。2026-12-24 已从 0.1.97 升级到 **0.1.101**，旧版目录保留。
+
+Hindsight 测试数据：`kettu-test-p0`（33 文档）由 P0 创建；现有 `codeg-source`、`ops` 等未修改。实测结论见 [spike-report.md](spike-report.md)。
 
 数据卫生：现有 `codeg-source`、`ops` 等 bank 有生产数据；测试只用 `kettu-test-*`，写操作前后对比，清理需授权。
 
