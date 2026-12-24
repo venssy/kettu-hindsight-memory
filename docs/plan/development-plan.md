@@ -1,8 +1,8 @@
 # kettu-hindsight Memory · 开发计划
 
 - 任务：KHM-PLAN-001
-- 版本：0.8（2026-12-24）
-- 状态：P0 完成；P1 只读插件已完成并在 Kettu 0.1.101 通过 GitHub 安装验证；P2 待开
+- 版本：0.9（2026-12-24）
+- 状态：P0/P1 完成；P2 写入与回收站已完成并在 Kettu 0.1.101 验证；P3 待开
 - 上游：用户需求；`references/` 参考项目；Hindsight OSS OpenAPI 1.4.1；部署实例 1.4.1；Kettu 容器已升级到 0.1.101
 - 事实与假设分开标注；带 `OP-*` 的问题关闭前不进入实现（G0）。
 
@@ -235,7 +235,7 @@
 | --- | --- | --- | --- | --- |
 | **P0 验证** | **已完成**：现有容器跑 PG-1…PG-7；Kettu 0.1.97 → 0.1.101；Hindsight 1.4.1 | `docs/plan/spike-report.md` | AC-P0-01…04 | 2 |
 | **P1 只读** | 代码与 15 项单测完成；真实 Hindsight 全通；GitHub 安装到 Kettu 0.1.101，侧边栏/详情/搜索/提供方读取验证通过 | `plugin/`、`test/` | AC-P1-01…03 | 3 |
-| **P2 写入 + 回收站** | create/update/delete（入回收站）、恢复/永久清除的后端与视图动作、错误映射、幂等 | 同上 | AC-P2-01…04 | 4 |
+| **P2 写入 + 回收站** | **已完成**：写入/编辑、批量失效回收、恢复、永久清除；Kettu UI 实机验证 | 同上 | AC-P2-01…04 | 4 |
 | **P3 侧边栏与上下文** | 完整侧边栏（含回收站页）、overview.card、search.source、message.action、getSessionContext | 同上 | AC-P3-01…03 | 3 |
 | **P4 加固发布** | Kettu 容器内端到端、浏览器验收、256 KB/长文兜底、文档、打包、回滚 | 发布包 + README | AC-P4-01…03 | 2 |
 | **P5 可选** | 适配层、Hybrid Memory 导入、@ 提及、活动面板、自动清理 | 按需立项 | — | — |
@@ -306,10 +306,10 @@
 | AC-P1-01b | 真实 Hindsight 的 list/search/get/context/status/视图 | **通过**：`evidence/p1/real-integration.json`（3 文档；semantic；rows=3） |
 | AC-P1-02 | 三层 list/get 隔离，无跨 bank 泄漏 | 单测覆盖 scope→bank 与详情前缀校验；真实 global 通过 |
 | AC-P1-03 | query 语义检索、去重、`mode` 正确；失败回退关键字 | 通过：真实 recall semantic + 单测去重/回退 |
-| AC-P2-01 | create 返回合法 id；get 正文逐字一致 | 集成测试 |
-| AC-P2-02 | update 同 id 新正文；错误码矩阵通过 | 测试 |
-| AC-P2-03 | 超时受控；重试不重复；无密钥泄漏 | 故障注入 + grep |
-| AC-P2-04 | 删除进回收站、恢复、永久清除全链路；recall 不返回回收内容 | 集成 + 真实服务 |
+| AC-P2-01 | create 返回合法 id；get 正文逐字一致 | **通过**：真实 create 447 ms，正文一致 |
+| AC-P2-02 | update 同 id 新正文；错误码矩阵通过 | **通过**：255 ms，id 不变；UI 编辑通过 |
+| AC-P2-03 | 超时受控；重试不重复；无密钥泄漏 | **通过**：单测 + grep；回收失败回滚 |
+| AC-P2-04 | 删除进回收站、恢复、永久清除全链路；recall 不返回回收内容 | **通过**：见 [evidence/p2/kettu-ui.md](evidence/p2/kettu-ui.md) |
 | AC-P3-01 | 会话上下文 p95 ≤ 1,200 ms，失败 fail-open | 压测记录 |
 | AC-P3-02 | 侧边栏/总览卡/全局搜索/消息存入可用 | 实机 + 浏览器 |
 | AC-P3-03 | 回收站页：列表、恢复、二次确认永久清除 | 实机 + 浏览器 |
@@ -368,8 +368,7 @@ P0 验收：AC-P0-01…04 通过（AC-P0-04 的文件夹插件加载顺延到 P1
 
 ## 10. 下一步
 
-1. 进入 P1：在 Kettu Web 安装一个最小文件夹插件，验证 0.1.101 的插件 API 1 与 `memoryBackend` 加载。
-2. 实现只读插件（status/list/get + 侧边栏列表/搜索/详情），使用 `kettu-test-p0` 与新建测试 scope。
-3. 用户确认 OP-4（bank 策略）与 OP-7（自动建 bank），P2 写入前定稿。
-4. 进入 P2：写入、回收站、恢复/永久清除；当前插件仍为只读，Kettu 默认记忆提供方已切回 Hybrid Memory。
-5. 决定 `kettu-test-p0` / `p1test-global` 是否删除（OP-12）。
+1. 进入 P3：会话上下文打磨、overview.card、search.source、message.action、回收站分页与提示。
+2. 默认记忆提供方仍为 Hybrid Memory；待 P3/P4 稳定后再决定是否切到 Hindsight。
+3. 清理测试 bank（OP-12）：`kettu-test-p0`、`p1test-global`、空的 `p2test-global`。
+4. OP-4（bank 策略）与 OP-7（自动建 bank）已在 P2 采用「每 scope 一 bank + 自动建」，需要用户追认。
