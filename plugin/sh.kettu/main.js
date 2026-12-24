@@ -283,9 +283,16 @@ async function listDocuments(bank, opts) {
     ['offset', opts.offset],
     ['q', opts.q || ''],
   ])
-  const data = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents?${query}`, {
-    timeoutMs: TIMEOUT_LIST,
-  })
+  let data
+  try {
+    data = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents?${query}`, {
+      timeoutMs: TIMEOUT_LIST,
+    })
+  } catch (error) {
+    // bank 尚未创建（首次读取）视为空
+    if (error instanceof HsError && error.code === 'not_found') return { items: [], total: 0, hasMore: false }
+    throw error
+  }
   const items = Array.isArray(data?.items) ? data.items.filter(isActiveDoc) : []
   const total = Number.isFinite(data?.total) ? data.total : items.length
   return { items, total, hasMore: opts.offset + items.length < total }
@@ -669,9 +676,15 @@ async function listTrashDocuments(bank, opts) {
     ['limit', opts.limit],
     ['offset', opts.offset],
   ])
-  const data = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents?${query}`, {
-    timeoutMs: TIMEOUT_LIST,
-  })
+  let data
+  try {
+    data = await hs(`/v1/default/banks/${encodeURIComponent(bank)}/documents?${query}`, {
+      timeoutMs: TIMEOUT_LIST,
+    })
+  } catch (error) {
+    if (error instanceof HsError && error.code === 'not_found') return { items: [], total: 0, hasMore: false }
+    throw error
+  }
   const items = Array.isArray(data?.items) ? data.items : []
   const total = Number.isFinite(data?.total) ? data.total : items.length
   return { items, total, hasMore: opts.offset + items.length < total }

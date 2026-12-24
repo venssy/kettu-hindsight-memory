@@ -557,3 +557,17 @@ test('session context 缓存按 bank+maxBytes 分区', async () => {
   await t.getSessionContext({ scope: { layer: 'global' }, maxBytes: 2000 })
   assert.equal(calls, 2)
 })
+
+
+test('bank 尚未创建时列表为空', async () => {
+  mockKettu({
+    settings: baseSettings(),
+    fetchImpl: async () => ({ status: 404, headers: {}, body: '{}' }),
+  })
+  const list = await t.list({ scope: { layer: 'global' }, offset: 0, limit: 10 })
+  assert.deepEqual(list.items, [])
+  assert.equal(list.total, 0)
+  const trash = await t.trashData({}, {})
+  const listBlock = trash.blocks.find((b) => b.type === 'list')
+  assert.equal(listBlock, undefined)
+})

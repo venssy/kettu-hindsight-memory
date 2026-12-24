@@ -2,7 +2,7 @@
 
 - 日期：2026-12-24
 - 版本：0.2.0
-- 测试：`npm test` 28 项全部通过
+- 测试：`npm test` 29 项全部通过
 
 ## 覆盖
 
@@ -12,6 +12,7 @@
 - 恢复只反失效 `kettu-trash` 原因的 unit，其它失效原因不动。
 - session context：5 秒缓存按 `bank + maxBytes` 分区；失败返回空 entries（fail-open）。
 - 搜索：跨 bank 只查本插件前缀，回收站/非本插件 bank 不返回。
+- 首次读取未创建的 bank 返回空列表，不把整个记忆提供方标成不可用。
 - 密钥：只进 Authorization；错误文案与日志不含 key。
 
 ## 发布形式

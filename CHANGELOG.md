@@ -8,7 +8,7 @@
 - 回收站：批量失效 memory unit + 文档标签；恢复只反失效 `kettu-trash` 原因。
 - 插槽：overview.card、search.source、message.action。
 - 会话上下文 5 秒缓存，失败 fail-open；回收站 50 条分页。
-- 28 项单测；真实 Hindsight 1.4.1 + Kettu 0.1.101 验证。
+- 29 项单测；真实 Hindsight 1.4.1 + Kettu 0.1.101 验证。
 
 ## 0.1.0 — 2026-12-24
 

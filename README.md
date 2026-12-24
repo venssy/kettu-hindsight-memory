@@ -37,7 +37,7 @@ npm test        # node --test test/*.test.mjs
 ```
 
 - `plugin/`：Kettu 插件（manifest + `sh.kettu/main.js`）。
-- `test/`：28 项单测。
+- `test/`：29 项单测。
 - `docs/plan/`：计划、P0 实测、P1–P3 验收证据。
 - `references/`：固定 commit 的参考项目（submodule）。
 
