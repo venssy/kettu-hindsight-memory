@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 — 2026-12-24
+
+- 首次读取尚未创建的 bank 返回空列表，不再把记忆提供方标为不可用。
+- 29 项单测。
+
 ## 0.2.0 — 2026-12-24
 
 - Kettu memoryBackend：`getStatus / getSessionContext / list / get / create / update / delete`。

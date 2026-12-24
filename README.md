@@ -2,7 +2,7 @@
 
 把 [Hindsight](https://github.com/hindsightai/hindsight) 作为 [Kettu](https://www.kettu.sh/) 的可插拔记忆后端：全局 / 项目 / 机器人记忆写入自建 Hindsight 的独立 bank，在 Kettu 内浏览、搜索、写入、编辑，并提供可恢复的回收站。
 
-**版本 0.2.0** · Kettu ≥ 0.1.98 · Hindsight ≥ 1.4.1
+**版本 0.2.1** · Kettu ≥ 0.1.98 · Hindsight ≥ 1.4.1
 
 ## 安装
 
