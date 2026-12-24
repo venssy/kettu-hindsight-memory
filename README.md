@@ -2,7 +2,7 @@
 
 把 [Hindsight](https://github.com/hindsightai/hindsight) 作为 [Kettu](https://www.kettu.sh/) 的可插拔记忆后端：全局 / 项目 / 机器人记忆写入自建 Hindsight 的独立 bank，在 Kettu 内浏览、搜索、新建、编辑、删除，提供可恢复的回收站，并在会话开始时按作用域注入上下文。
 
-**状态：规划中，尚未实现。** 开发计划（v0.2）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，参考项目、固定版本与现有测试环境见 [docs/plan/references.md](docs/plan/references.md)。
+**状态：规划中，尚未实现。** 开发计划（v0.3）见 [docs/plan/development-plan.md](docs/plan/development-plan.md)，参考项目、固定版本与现有测试环境见 [docs/plan/references.md](docs/plan/references.md)。
 
 ## 为什么
 
@@ -22,8 +22,8 @@ references/  参考项目（git submodule，固定 commit，运行时不引用�
 
 ## 关键约束
 
-- Kettu ≥ 0.1.98，插件 API 1。现有 `kettu` 容器是 0.1.97，**P0 必须先升级**。
-- 测试用现有 `hindsight` 1.3.0 与 `kettu` 容器，不新建实例；只用 `kettu-test-*` bank，不触碰 `codeg-source`、`ops`。
+- Kettu ≥ 0.1.98，插件 API 1。现有 `kettu` 容器是 0.1.97，P0 按计划 §5.1 **在容器内就地升级**并保留回滚点。
+- 测试用现有 `hindsight` 1.4.1 与 `kettu` 容器，不新建实例；只用 `kettu-test-*` bank，不触碰 `codeg-source`、`ops`。
 - `memory.getSessionContext` 1,500 ms 硬截止（内部预算 1,200 ms）；`memory.getStatus` 5,000 ms。
 - 插件沙盒只有 `network.fetch`（单响应 ≤ 256 KB）；API key 只存系统钥匙串，不进 storage、日志或错误文案。
 - Hindsight 的整理/观察按小时级或主动触发，不随每回合执行；会话上下文读取文档而非 observation。
